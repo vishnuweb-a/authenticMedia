@@ -21,6 +21,7 @@ import { FaqPage } from './pages/faq-page'
 import { NotFoundPage } from './pages/not-found-page'
 import { OrderSuccessPage } from './pages/order-success-page'
 import { PoliciesPage } from './pages/policies-page'
+import { ServiceDemoPage } from './pages/service-demo-page'
 import { ServiceDetailPage } from './pages/service-detail-page'
 import { ServicesPage } from './pages/services-page'
 import { ROUTES } from './paths'
@@ -38,6 +39,7 @@ export const router = createBrowserRouter([
       { path: ROUTES.home, element: <HomePage /> },
       { path: ROUTES.services, element: <ServicesPage /> },
       { path: `${ROUTES.services}/:slug`, element: <ServiceDetailPage /> },
+      { path: `${ROUTES.services}/:slug/demo`, element: <ServiceDemoPage /> },
       { path: ROUTES.about, element: <AboutPage /> },
       { path: ROUTES.contact, element: <ContactPage /> },
       { path: ROUTES.faq, element: <FaqPage /> },

@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
 import { ALL_SERVICES } from '../src/features/services/data/catalogue.data'
+import { SERVICE_DEMO_VIDEOS } from '../src/features/services/data/demo-videos.data'
 import { E2E_ACCOUNT, E2E_ISG_REF, installMocks, ISGPAY_SANDBOX, MOCK_GATEWAY } from './support/mocks'
 
 async function shot(page: Page, project: string, name: string) {
@@ -336,7 +337,7 @@ test.describe('navigation', () => {
     expect(broken).toEqual([])
     // Every route linked while signed in (the crawl is members-only; the auth pages redirect), excluding the unlinked
     // /order-success and /account (and the hidden /forgot-password), plus one page per service.
-    expect(seen.size).toBe(12 + ALL_SERVICES.length)
+    expect(seen.size).toBe(12 + ALL_SERVICES.length + Object.keys(SERVICE_DEMO_VIDEOS).length)
   })
 
   test('mobile menu opens, navigates and marks the active page', async ({ page }) => {

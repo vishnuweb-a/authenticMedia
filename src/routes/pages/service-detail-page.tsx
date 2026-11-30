@@ -1,4 +1,4 @@
-import { ArrowLeft, Check } from 'lucide-react'
+import { ArrowLeft, Check, PlayCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
@@ -7,9 +7,9 @@ import { ServiceIcon, isServiceIconName } from '@/components/shared'
 import { Button, Card } from '@/components/ui'
 import { ABOUT_APPROACH_STEPS } from '@/features/about'
 import { useDocumentMeta } from '@/features/legal'
-import { CatalogueError, useAddToCart, useService } from '@/features/services'
+import { CatalogueError, getServiceDemoVideo, useAddToCart, useService } from '@/features/services'
 import { formatInr } from '@/lib/format'
-import { ROUTES, servicePath } from '@/routes/paths'
+import { ROUTES, serviceDemoPath, servicePath } from '@/routes/paths'
 import type { Service } from '@/types'
 import { NotFoundPage } from './not-found-page'
 
@@ -106,6 +106,15 @@ function ServiceDetail({ service }: { service: Service }) {
             <h1 className="mt-6 text-[34px] lg:text-5xl">{service.title}</h1>
             {service.subtitle && (
               <p className="mt-3 text-[17px] font-medium text-primary-mid">{service.subtitle}</p>
+            )}
+            {getServiceDemoVideo(service.id) && (
+              <Link
+                to={serviceDemoPath(service.id)}
+                className="mt-6 inline-flex h-11 items-center gap-2 rounded-pill border border-border-secondary px-6 text-[15px] font-semibold text-text transition-colors hover:bg-primary-start/10"
+              >
+                <PlayCircle aria-hidden="true" className="size-5 text-primary-mid" />
+                Watch Demo Video
+              </Link>
             )}
           </header>
 

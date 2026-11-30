@@ -26,6 +26,9 @@ export const ROUTES = {
 /** An individual service's detail page. The slug is the catalogue id. */
 export const servicePath = (slug: string) => `${ROUTES.services}/${slug}`
 
+/** A service's demo video page; exists only for slugs in SERVICE_DEMO_VIDEOS. */
+export const serviceDemoPath = (slug: string) => `${servicePath(slug)}/demo`
+
 export type RoutePath = (typeof ROUTES)[keyof typeof ROUTES]
 
 export interface NavLinkItem {

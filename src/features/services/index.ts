@@ -20,6 +20,7 @@ export {
   CatalogueEmpty,
   CatalogueError,
   CatalogueSkeleton,
+  DemoVideoPlayer,
   MicroServiceCard,
   ServiceCard,
   ServicesBrowser,
@@ -32,6 +33,7 @@ export {
   MICRO_SERVICES,
 } from './data/catalogue.data'
 export { SERVICES_CONTENT } from './data/services.data'
+export { getServiceDemoVideo, SERVICE_DEMO_VIDEOS } from './data/demo-videos.data'
 export { useAddToCart } from './hooks/use-add-to-cart'
 export { useCatalogue } from './hooks/use-catalogue'
 export { useService } from './hooks/use-service'

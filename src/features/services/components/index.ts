@@ -1,3 +1,4 @@
+export { DemoVideoPlayer } from './demo-video-player'
 export { MicroServiceCard } from './micro-service-card'
 export { ServiceCard } from './service-card'
 export { ServicesHero } from './services-hero'

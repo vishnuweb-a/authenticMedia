@@ -1,9 +1,11 @@
+import { PlayCircle } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { Button, Card } from '@/components/ui'
 import { ServiceIcon, isServiceIconName } from '@/components/shared'
 import { formatInr } from '@/lib/format'
-import { servicePath } from '@/routes/paths'
+import { serviceDemoPath, servicePath } from '@/routes/paths'
+import { getServiceDemoVideo } from '../data/demo-videos.data'
 import { useAddToCart } from '../hooks/use-add-to-cart'
 import type { ServiceCardProps } from '../types/services.types'
 
@@ -49,13 +51,25 @@ export function ServiceCard({ service }: ServiceCardProps) {
 
       <p className="mt-4 text-[15px] text-text-muted">{service.description}</p>
 
-      <Link
-        to={servicePath(service.id)}
-        aria-label={`View details: ${service.title}`}
-        className="mt-4 self-start inline-flex rounded-sm text-[14px] font-semibold text-primary-mid hover:text-primary-end"
-      >
-        View details
-      </Link>
+      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+        <Link
+          to={servicePath(service.id)}
+          aria-label={`View details: ${service.title}`}
+          className="inline-flex rounded-sm text-[14px] font-semibold text-primary-mid hover:text-primary-end"
+        >
+          View details
+        </Link>
+        {getServiceDemoVideo(service.id) && (
+          <Link
+            to={serviceDemoPath(service.id)}
+            aria-label={`Watch demo video: ${service.title}`}
+            className="inline-flex items-center gap-1.5 rounded-sm text-[14px] font-semibold text-primary-mid hover:text-primary-end"
+          >
+            <PlayCircle aria-hidden="true" className="size-4" />
+            Watch Demo Video
+          </Link>
+        )}
+      </div>
 
       {/* mt-auto keeps the pill on the card floor so a row of cards aligns. */}
       <div className="mt-auto pt-7">

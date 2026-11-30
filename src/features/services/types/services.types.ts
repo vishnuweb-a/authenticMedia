@@ -5,6 +5,18 @@ export interface ServiceCardProps {
   service: Service
 }
 
+/** A demo video for one service, keyed by the service slug in SERVICE_DEMO_VIDEOS. */
+export interface ServiceDemoVideo {
+  /** Public URL of a silent H.264 MP4 under public/videos/. */
+  src: string
+  poster?: string
+  title: string
+  description: string
+  /** Pixel size of the encode; reserves the exact aspect ratio before metadata loads. */
+  width: number
+  height: number
+}
+
 /** Eyebrow + split heading + sub-copy for a Services section. */
 export interface ServicesSectionContent {
   eyebrow: string

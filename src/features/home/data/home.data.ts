@@ -29,6 +29,15 @@ export const HOME_CONTENT: HomeContent = {
       'End-to-end digital services tailored for modern businesses — from branding to AI automation. Starting from ₹149.',
   },
 
+  ourWork: {
+    eyebrow: 'WHAT WE DO',
+    title: 'Our',
+    titleAccent: 'Work',
+    description: 'Explore how we bring strategy, technology and creativity together.',
+    disclaimer:
+      'These are service demonstrations built on illustrative, fictional examples — not client case studies.',
+  },
+
   microServices: {
     eyebrow: 'QUICK FIXES & MORE',
     title: 'Website & Digital',

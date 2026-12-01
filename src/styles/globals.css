@@ -207,6 +207,19 @@
   --animate-slide-in-right: slide-in-right;
   --animate-slide-in-top: slide-in-top;
   --animate-fade-in: fade-in;
+  /* Our Work showcase: the service title rising into place on each change. */
+  --animate-rise-in: rise-in;
+
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 
   @keyframes slide-in-right {
     from {

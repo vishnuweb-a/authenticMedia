@@ -1,3 +1,5 @@
+import type { ServiceDemoVideo } from '@/features/services'
+
 /** The location line above the hero heading, e.g. "NOIDA, INDIA". */
 export interface HeroEyebrow {
   text: string
@@ -39,6 +41,16 @@ export interface CatalogueLink {
 export interface HomeContent {
   hero: HeroContent
   coreServices: HomeSectionContent
+  /** `disclaimer` marks the showcase as service demonstrations, not client work. */
+  ourWork: HomeSectionContent & { disclaimer: string }
   microServices: HomeSectionContent
   catalogueLink: CatalogueLink
+}
+
+/** One "Our Work" showcase slide: a service and its demo video. */
+export interface ShowcaseItem {
+  /** Catalogue slug; the View Service link goes to its detail page. */
+  slug: string
+  name: string
+  video: ServiceDemoVideo
 }

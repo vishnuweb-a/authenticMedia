@@ -1,6 +1,6 @@
 import { useDocumentMeta } from '@/features/legal'
 import { ROUTES } from '@/routes/paths'
-import { CoreServicesSection, Hero, MicroServicesSection } from '@/features/home'
+import { CoreServicesSection, Hero, MicroServicesSection, OurWorkSection } from '@/features/home'
 
 /**
  * Home — the landing page.
@@ -20,6 +20,7 @@ export function HomePage() {
     <>
       <Hero />
       <CoreServicesSection />
+      <OurWorkSection />
       <MicroServicesSection />
     </>
   )

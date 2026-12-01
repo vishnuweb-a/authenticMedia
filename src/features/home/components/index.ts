@@ -1,3 +1,5 @@
 export { CoreServicesSection } from './core-services-section'
 export { Hero } from './hero'
 export { MicroServicesSection } from './micro-services-section'
+export { OurWorkSection } from './our-work-section'
+export { OurWorkShowcase } from './our-work-showcase'

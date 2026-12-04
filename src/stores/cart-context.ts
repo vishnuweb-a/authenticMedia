@@ -12,6 +12,8 @@ export interface CartContextValue {
   isLoading: boolean
   /** Set when the last cart operation failed; null otherwise. */
   error: string | null
+  /** Repeats the operation that failed. */
+  retry: () => void
   /** Adding a service already in the cart is a no-op — there is no quantity. */
   addItem: (item: CartItem) => void
   removeItem: (serviceId: string) => void

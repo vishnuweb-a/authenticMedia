@@ -53,7 +53,7 @@ export const PRIVACY: PolicyDocument = {
       id: 'guest-token',
       title: 'Guest Token and Cart Storage',
       blocks: [
-        'You can use the Website without an account. To keep your cart, your browser stores a random identifier (a "guest token") in its local storage under the name am.guest_token. We store your cart contents on our database against that identifier, and use it to show you your own cart and order status. The identifier is not linked to your name unless you complete a checkout. Clearing your browser storage removes the identifier from your device; the cart record then becomes unreachable from your browser.',
+        'You can browse services and add them to your cart without an account; you must sign in or register before completing checkout. To keep your cart, your browser stores a random identifier (a "guest token") in its local storage under the name am.guest_token. We store your cart contents on our database against that identifier, and use it to show you your own cart and order status. The identifier is not linked to your name unless you complete a checkout. Clearing your browser storage removes the identifier from your device; the cart record then becomes unreachable from your browser.',
       ],
     },
     {

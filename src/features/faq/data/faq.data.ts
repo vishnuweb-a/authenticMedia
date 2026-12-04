@@ -40,7 +40,7 @@ export const FAQ_GROUPS: readonly FaqGroup[] = [
         id: 'how-to-book',
         question: 'How do I book or request a service?',
         answer: [
-          'Choose a service on the [Services](/services) page and add it to your cart. At checkout, enter your name, email and phone number, accept the policies, and pay on the payment gateway’s secure page. After your payment is confirmed, our team contacts you on the email or phone you gave to confirm the scope and start work.',
+          'Choose a service on the [Services](/services) page and add it to your cart. To check out, sign in or register, enter an email address or phone number (your name is optional), accept the policies, and pay on the payment gateway’s secure page. After your payment is confirmed, our team contacts you on the email or phone you gave to confirm the scope and start work.',
           `If you are not sure which service fits, or you need something that is not listed, [contact us](/contact) first at ${MAIL}.`,
         ],
       },
@@ -71,7 +71,7 @@ export const FAQ_GROUPS: readonly FaqGroup[] = [
         id: 'account',
         question: 'Do I need to create an account?',
         answer: [
-          'No. Orders are placed as a guest, and you do not need an account or password. After paying, you receive an order reference on the order status page — please keep it, as it is how we find your order. How we handle the details you give at checkout is explained in our [Privacy Policy](/privacy).',
+          'You can browse services and add them to your cart without signing in. You must sign in or register before completing checkout on the Website. After paying, you receive an order reference on the order status page — please keep it, as it is how we find your order. How we handle the details you give at checkout is explained in our [Privacy Policy](/privacy).',
         ],
       },
       {

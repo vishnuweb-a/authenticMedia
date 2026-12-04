@@ -24,6 +24,8 @@ export interface MockOptions {
   isgpayStatus?: Record<string, unknown>
   /** Start signed in as the e2e account (default: signed in, since paying requires an account). */
   signedIn?: boolean
+  /** Fail cart writes, or every cart read, until the log's switch is cleared. */
+  cartFailure?: 'write' | 'read'
 }
 
 /** The one account the /api/auth mock accepts. */
@@ -42,6 +44,8 @@ export interface MockLog {
   /** Raw form bodies POSTed to the (intercepted) ISGPay sandbox page. */
   isgpaySandboxPosts: string[]
   unmocked: string[]
+  /** Set from options.cartFailure; a test sets it to null to recover. */
+  cartFailure: 'write' | 'read' | null
 }
 
 export const ISGPAY_SANDBOX = 'https://sandbox.isgpay.com/ISGPay-Genius/request.action'
@@ -70,7 +74,7 @@ function json(body: unknown, status = 200) {
  * so a test fails loudly instead of quietly reaching a real service.
  */
 export async function installMocks(page: Page, options: MockOptions = {}): Promise<MockLog> {
-  const log: MockLog = { createPaymentBodies: [], isgpayCreateBodies: [], isgpaySandboxPosts: [], unmocked: [] }
+  const log: MockLog = { createPaymentBodies: [], isgpayCreateBodies: [], isgpaySandboxPosts: [], unmocked: [], cartFailure: options.cartFailure ?? null }
   const cart = new Set<string>(options.seedCart ?? [])
   const retired = options.retiredSlug
   const activeRows = ROWS.filter((r) => r.slug !== retired)
@@ -91,6 +95,10 @@ export async function installMocks(page: Page, options: MockOptions = {}): Promi
     const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/)?.[1]
     if (rpc) {
       const params = (request.postDataJSON() ?? {}) as Record<string, string>
+      const isWrite = rpc === 'add_cart_item' || rpc === 'remove_cart_item'
+      if ((log.cartFailure === 'write' && isWrite) || (log.cartFailure === 'read' && rpc === 'get_cart')) {
+        return route.fulfill(json({ message: 'down' }, 400))
+      }
       if (rpc === 'add_cart_item') cart.add(params.p_service_slug)
       if (rpc === 'remove_cart_item') cart.delete(params.p_service_slug)
       if (rpc === 'clear_cart') cart.clear()

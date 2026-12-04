@@ -75,14 +75,14 @@ export const TERMS: PolicyDocument = {
       title: 'Customer Eligibility',
       blocks: [
         'You must be able to enter into a legally binding contract under Indian law to place an Order. If you order on behalf of a business, you confirm you are authorised to bind it.',
-        'You agree to provide accurate and current contact details and information, to use the Services lawfully, and to be responsible for the information and access you give us. You do not need to create an account to order; checkout is as a guest.',
+        'You agree to provide accurate and current contact details and information, to use the Services lawfully, and to be responsible for the information and access you give us. You can browse services and add them to your cart without an account. You must sign in or register before completing checkout on the Website.',
       ],
     },
     {
       id: 'ordering',
       title: 'Service Ordering',
       blocks: [
-        'To order, you add one or more Services to your cart, enter your contact details (an email address or phone number is required; a name is optional), choose one of the payment options shown at checkout, accept these Terms and start the payment. We create an Order record when you start a payment.',
+        'To order, you add one or more Services to your cart, sign in or register, enter your contact details (an email address or phone number is required; a name is optional), choose one of the payment options shown at checkout, accept these Terms and start the payment. We create an Order record when you start a payment.',
         'An Order is complete from the point of sale only once your Payment has been confirmed by us (see section 9). Our acceptance of the Order, and the manual start of work, follow payment confirmation. We may decline or cancel an Order, for example where a Service cannot be provided as described, in which case we will refund any amount you paid for it as set out in the Refund & Cancellation Policy.',
       ],
     },

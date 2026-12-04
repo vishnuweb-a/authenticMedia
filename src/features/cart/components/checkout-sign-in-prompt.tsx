@@ -2,8 +2,8 @@ import { LockKeyhole } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 
 import type { AuthRouteState } from '@/features/auth'
-import { formatInr } from '@/lib/format'
 import { ROUTES } from '@/routes/paths'
+import { TotalRow } from './cart-totals'
 
 const PILL =
   'inline-flex h-11 flex-1 items-center justify-center rounded-pill px-5 text-[15px] whitespace-nowrap transition-[filter,background-color] duration-150'
@@ -29,10 +29,7 @@ export function CheckoutSignInPrompt({ total, onNavigate }: CheckoutSignInPrompt
 
   return (
     <div className="border-t border-border-drawer bg-surface-drawer-footer px-[25px] pt-[22px] pb-6">
-      <div className="flex items-baseline justify-between gap-4">
-        <p className="text-[21px] font-bold text-text">Total</p>
-        <p className="text-[21px] font-bold text-text">{formatInr(total)}</p>
-      </div>
+      <TotalRow total={total} />
 
       <section
         aria-labelledby="checkout-sign-in-title"

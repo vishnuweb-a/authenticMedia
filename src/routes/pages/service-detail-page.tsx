@@ -6,7 +6,7 @@ import { Section } from '@/components/layout'
 import { ServiceIcon, isServiceIconName } from '@/components/shared'
 import { Button, Card } from '@/components/ui'
 import { ABOUT_APPROACH_STEPS } from '@/features/about'
-import { useDocumentMeta } from '@/features/legal'
+import { REFUND, useDocumentMeta } from '@/features/legal'
 import { CatalogueError, getServiceDemoVideo, useAddToCart, useService } from '@/features/services'
 import { formatInr } from '@/lib/format'
 import { ROUTES, serviceDemoPath, servicePath } from '@/routes/paths'
@@ -14,6 +14,12 @@ import type { Service } from '@/types'
 import { NotFoundPage } from './not-found-page'
 
 const LINK = 'rounded-sm text-text-lavender underline underline-offset-2 hover:text-text'
+
+// Quoted from the policy itself, so this page can never promise something different.
+const REFUND_BY_KIND =
+  REFUND.sections
+    .find((section) => section.id === 'technology-consulting')
+    ?.blocks.flatMap((block) => (typeof block === 'string' ? [] : [...block.list])) ?? []
 
 /**
  * One service. Everything specific to the service comes from its catalogue row;
@@ -51,6 +57,7 @@ export function ServiceDetailPage() {
 
 function ServiceDetail({ service }: { service: Service }) {
   const { isAdded, add } = useAddToCart(service)
+  const demo = getServiceDemoVideo(service.id)
   useDocumentMeta(
     `${service.title} — Authentic Media`,
     `${service.title}: ${service.subtitle ?? service.description}`.slice(0, 160),
@@ -107,7 +114,7 @@ function ServiceDetail({ service }: { service: Service }) {
             {service.subtitle && (
               <p className="mt-3 text-[17px] font-medium text-primary-mid">{service.subtitle}</p>
             )}
-            {getServiceDemoVideo(service.id) && (
+            {demo && (
               <Link
                 to={serviceDemoPath(service.id)}
                 className="mt-6 inline-flex h-11 items-center gap-2 rounded-pill border border-border-secondary px-6 text-[15px] font-semibold text-text transition-colors hover:bg-primary-start/10"
@@ -116,6 +123,7 @@ function ServiceDetail({ service }: { service: Service }) {
                 Watch Demo Video
               </Link>
             )}
+            {demo && <p className="mt-3 text-[14px] text-text-muted">{demo.description}</p>}
           </header>
 
           <DetailSection title="Overview">
@@ -171,6 +179,12 @@ function ServiceDetail({ service }: { service: Service }) {
           </DetailSection>
 
           <DetailSection title="Cancellations, refunds and terms">
+            <p>How a refund is assessed depends on the kind of work:</p>
+            <ul className="list-disc space-y-1.5 pl-6 marker:text-primary-mid">
+              {REFUND_BY_KIND.map((rule) => (
+                <li key={rule}>{rule}</li>
+              ))}
+            </ul>
             <p>
               If work has not started, cancelling entitles you to a refund of the amount paid for the
               service; if it has started, the part not yet performed is refunded. Full details are in

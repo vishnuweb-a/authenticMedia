@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 
 import { cartService } from '@/services'
 import type { CartItem } from '@/types'
@@ -33,9 +33,8 @@ function cartReducer(state: readonly CartItem[], action: CartAction): readonly C
  *
  * Writes are optimistic — the reducer updates immediately so the UI stays
  * instant — and then reconciled against the CartService, which persists to
- * Supabase and returns the authoritative list. If persistence fails the local
- * cart keeps working and an error is surfaced; the cart never becomes unusable
- * because the network did.
+ * Supabase and returns the authoritative list. A rejected write is rolled back
+ * and surfaced with a retry.
  *
  * Prices held here are for display only. The order total is re-resolved from
  * the catalogue server-side at checkout, and checkout refuses to hand off to
@@ -47,68 +46,94 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  // Hydrate the persisted cart once on mount.
+  const itemsRef = useRef(items)
   useEffect(() => {
-    let cancelled = false
+    itemsRef.current = items
+  }, [items])
+  const lastFailed = useRef<(() => void) | null>(null)
 
-    void cartService.getCart().then((result) => {
-      if (cancelled) return
+  /**
+   * Applies a change optimistically, persists it and reconciles. A rejected
+   * write is undone; with no persistence configured the local cart is kept.
+   */
+  const mutate = useCallback(async function run(
+    operation: () => ReturnType<typeof cartService.getCart>,
+    change?: CartAction,
+    undo?: CartAction,
+  ): Promise<boolean> {
+    if (change) dispatch(change)
+    const result = await operation()
 
-      if (result.ok) {
-        dispatch({ type: 'sync', items: result.data })
-      }
-      // A failed hydration is not surfaced: an empty cart is the correct
-      // starting state, and an error banner before any user action would be
-      // noise. Failures on user-initiated writes below are surfaced.
-
-      setIsLoading(false)
-    })
-
-    return () => {
-      cancelled = true
+    if (result.ok) {
+      dispatch({ type: 'sync', items: result.data })
+      setError(null)
+      return true
     }
+
+    if (undo && result.error.code === 'cart_write_failed') dispatch(undo)
+    lastFailed.current = () => void run(operation, change, undo)
+    setError(result.error.message)
+    return false
   }, [])
 
-  /** Runs a persistence call and reconciles, keeping the optimistic state on failure. */
-  const reconcile = useCallback(
-    async (operation: () => ReturnType<typeof cartService.getCart>) => {
-      const result = await operation()
-
-      if (result.ok) {
-        dispatch({ type: 'sync', items: result.data })
-        setError(null)
-        return
+  const applyLoaded = useCallback(function apply(
+    result: Awaited<ReturnType<typeof cartService.getCart>>,
+  ) {
+    if (result.ok) {
+      dispatch({ type: 'sync', items: result.data })
+      setError(null)
+    } else if (result.error.code !== 'offline') {
+      // Say so, rather than presenting an unread cart as an empty one.
+      lastFailed.current = () => {
+        setIsLoading(true)
+        void cartService.getCart().then(apply)
       }
-
       setError(result.error.message)
-    },
-    [],
-  )
+    }
+    setIsLoading(false)
+  }, [])
+
+  // Hydrate the persisted cart once on mount.
+  useEffect(() => {
+    void cartService.getCart().then(applyLoaded)
+  }, [applyLoaded])
+
+  const retry = useCallback(() => {
+    setError(null)
+    lastFailed.current?.()
+  }, [])
 
   const addItem = useCallback(
     (item: CartItem) => {
-      dispatch({ type: 'add', item })
-      void reconcile(() => cartService.addItem(item.serviceId))
+      const isNew = !itemsRef.current.some((i) => i.serviceId === item.serviceId)
+      void mutate(
+        () => cartService.addItem(item.serviceId),
+        { type: 'add', item },
+        isNew ? { type: 'remove', serviceId: item.serviceId } : undefined,
+      )
     },
-    [reconcile],
+    [mutate],
   )
 
   const removeItem = useCallback(
     (serviceId: string) => {
-      dispatch({ type: 'remove', serviceId })
-      void reconcile(() => cartService.removeItem(serviceId))
+      const item = itemsRef.current.find((i) => i.serviceId === serviceId)
+      void mutate(
+        () => cartService.removeItem(serviceId),
+        { type: 'remove', serviceId },
+        item ? { type: 'add', item } : undefined,
+      )
     },
-    [reconcile],
+    [mutate],
   )
 
   const clear = useCallback(() => {
-    dispatch({ type: 'clear' })
-    void reconcile(() => cartService.clear())
-  }, [reconcile])
+    void mutate(() => cartService.clear(), { type: 'clear' })
+  }, [mutate])
 
   const refresh = useCallback(() => {
-    void reconcile(() => cartService.getCart())
-  }, [reconcile])
+    void mutate(() => cartService.getCart())
+  }, [mutate])
 
   const openCart = useCallback(() => setIsOpen(true), [])
   const closeCart = useCallback(() => setIsOpen(false), [])
@@ -121,6 +146,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       isOpen,
       isLoading,
       error,
+      retry,
       addItem,
       removeItem,
       clear,
@@ -129,7 +155,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
       openCart,
       closeCart,
     }
-  }, [items, isOpen, isLoading, error, addItem, removeItem, clear, refresh, openCart, closeCart])
+  }, [
+    items,
+    isOpen,
+    isLoading,
+    error,
+    retry,
+    addItem,
+    removeItem,
+    clear,
+    refresh,
+    openCart,
+    closeCart,
+  ])
 
   return <CartContext value={value}>{children}</CartContext>
 }

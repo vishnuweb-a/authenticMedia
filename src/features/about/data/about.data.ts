@@ -170,7 +170,7 @@ export const ABOUT_OPERATIONS = [
     id: 'ordering',
     title: 'Ordering',
     description:
-      'Customers order one-time, fixed-price services on this website as guests — no account or subscription. The price shown in the cart is the price charged. See the [Terms & Conditions](/terms).',
+      'Customers can browse and add one-time, fixed-price services to their cart without an account, and sign in or register to complete checkout. There is no subscription. The price shown in the cart is the price charged. See the [Terms & Conditions](/terms).',
   },
   {
     id: 'payments',

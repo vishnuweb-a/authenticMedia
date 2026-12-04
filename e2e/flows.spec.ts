@@ -19,6 +19,12 @@ async function openCart(page: Page) {
   return page.getByRole('dialog')
 }
 
+async function openCheckout(page: Page) {
+  const drawer = await openCart(page)
+  await drawer.getByRole('button', { name: 'Proceed to Checkout' }).click()
+  return drawer
+}
+
 test.describe('catalogue and cart', () => {
   test('loads the catalogue, adds, updates and removes cart items', async ({ page }, info) => {
     const log = await installMocks(page)
@@ -61,7 +67,7 @@ test.describe('guest checkout', () => {
     const log = await installMocks(page)
     await page.goto('/services')
     await page.getByRole('button', { name: 'Add Tech Maintenance to cart' }).click()
-    const drawer = await openCart(page)
+    const drawer = await openCheckout(page)
 
     await drawer.getByRole('button', { name: /^Pay Now,/ }).click()
     await expect(drawer.getByText(/accept the Terms/i)).toBeVisible()
@@ -100,7 +106,7 @@ test.describe('guest checkout', () => {
     await installMocks(page, { createPayment: 'error' })
     await page.goto('/services')
     await page.getByRole('button', { name: 'Add Tech Maintenance to cart' }).click()
-    const drawer = await openCart(page)
+    const drawer = await openCheckout(page)
     await drawer.getByLabel('Email').fill('buyer@example.com')
     await drawer.getByLabel('Phone').fill('9876543210')
     await drawer.getByRole('checkbox').check()
@@ -117,7 +123,7 @@ test.describe('guest checkout', () => {
       retiredSlug: 'retired-service',
     })
     await page.goto('/services')
-    const drawer = await openCart(page)
+    const drawer = await openCheckout(page)
     await expect(drawer.getByText('Tech Maintenance')).toBeVisible()
     await expect(drawer.getByText('Retired Service')).toHaveCount(0)
     await expect(drawer.getByRole('button', { name: /^Pay Now, ₹849$/ })).toBeVisible()
@@ -133,7 +139,7 @@ test.describe('guest checkout', () => {
     const log = await installMocks(page, { chargedAmount: 949 })
     await page.goto('/services')
     await page.getByRole('button', { name: 'Add Tech Maintenance to cart' }).click()
-    const drawer = await openCart(page)
+    const drawer = await openCheckout(page)
     await drawer.getByLabel('Email').fill('buyer@example.com')
     await drawer.getByRole('checkbox').check()
     await drawer.getByRole('button', { name: /^Pay Now,/ }).click()
@@ -150,7 +156,7 @@ test.describe('guest checkout', () => {
     await installMocks(page)
     await page.goto('/services')
     await page.getByRole('button', { name: 'Add Tech Maintenance to cart' }).click()
-    const drawer = await openCart(page)
+    const drawer = await openCheckout(page)
     const [terms] = await Promise.all([
       context.waitForEvent('page'),
       drawer.getByRole('link', { name: 'Terms & Conditions' }).click(),
@@ -166,7 +172,7 @@ test.describe('ISGPay sandbox checkout', () => {
     await installMocks(page)
     await page.goto('/services')
     await page.getByRole('button', { name: 'Add Tech Maintenance to cart' }).click()
-    const drawer = await openCart(page)
+    const drawer = await openCheckout(page)
     await expect(drawer.getByRole('radio')).toHaveCount(2)
     await expect(drawer.getByText(/ISGPay/)).toHaveCount(0)
   })
@@ -176,7 +182,7 @@ test.describe('ISGPay sandbox checkout', () => {
     await page.goto('/services')
     await page.getByRole('button', { name: 'Add Tech Maintenance to cart' }).click()
     await page.getByRole('button', { name: 'Add Website Health Check to cart' }).click()
-    const drawer = await openCart(page)
+    const drawer = await openCheckout(page)
 
     const radios = drawer.getByRole('radio')
     await expect(radios).toHaveCount(3)
@@ -216,7 +222,7 @@ test.describe('ISGPay sandbox checkout', () => {
     const log = await installMocks(page, { isgpay: true, chargedAmount: 1 })
     await page.goto('/services')
     await page.getByRole('button', { name: 'Add Tech Maintenance to cart' }).click()
-    const drawer = await openCart(page)
+    const drawer = await openCheckout(page)
     await drawer.locator('label:has(input[type=radio][value="isgpay"])').click()
     await drawer.getByLabel('Email').fill('test@example.com')
     await drawer.getByRole('checkbox').check()
@@ -539,7 +545,7 @@ test.describe('accounts (custom /api/auth)', () => {
     const log = await installMocks(page, { signedIn: true })
     await page.goto('/services')
     await page.getByRole('button', { name: 'Add Tech Maintenance to cart' }).click()
-    const drawer = await openCart(page)
+    const drawer = await openCheckout(page)
     await drawer.getByLabel('Email').fill('buyer@example.com')
     await drawer.getByLabel('Phone').fill('9876543210')
     await drawer.locator('label:has(input[type=radio][value="1"])').click()
@@ -605,9 +611,15 @@ test.describe('public browsing, sign-in only at checkout', () => {
     await expect(page.getByRole('button', { name: 'Cart, 2 items' })).toBeVisible()
 
     const drawer = await openCart(page)
-    await expect(drawer.getByText('Tech Maintenance')).toBeVisible()
-    await expect(drawer.getByText('Website Health Check')).toBeVisible()
-    await expect(drawer.getByText('Total', { exact: true })).toBeVisible()
+    await expect(drawer.getByText('Tech Maintenance', { exact: true })).toBeVisible()
+    await expect(drawer.getByText('Website Health Check', { exact: true })).toBeVisible()
+    await expect(drawer.getByText('Total payable', { exact: true })).toBeVisible()
+    await shot(page, info.project.name, 'cart')
+    expect(await seriousAxe(page, '[role="dialog"]')).toEqual([])
+    await drawer.getByRole('button', { name: 'Proceed to Checkout' }).click()
+    // Price and policies are readable without signing in.
+    await expect(drawer.getByRole('heading', { name: 'Order summary' })).toBeVisible()
+    await expect(drawer.getByRole('link', { name: 'Refund & Cancellation Policy' })).toBeVisible()
     await expect(drawer.getByRole('heading', { name: 'Sign in to continue' })).toBeVisible()
     await expect(drawer.getByText('Your selected services will be saved.', { exact: false })).toBeVisible()
     await expect(drawer.getByRole('link', { name: 'Sign In' })).toBeVisible()
@@ -619,6 +631,7 @@ test.describe('public browsing, sign-in only at checkout', () => {
     expect(await seriousAxe(page, '[role="dialog"]')).toEqual([])
 
     // Removing still works while signed out.
+    await drawer.getByRole('button', { name: 'Back to cart' }).click()
     await drawer.getByRole('button', { name: 'Remove Website Health Check from cart' }).click()
     await expect(page.getByRole('button', { name: 'Cart, 1 item' })).toBeVisible()
 
@@ -632,7 +645,7 @@ test.describe('public browsing, sign-in only at checkout', () => {
     await page.goto('/services')
     await page.getByRole('button', { name: 'Add Tech Maintenance to cart' }).click()
     await page.getByRole('button', { name: 'Add Website Health Check to cart' }).click()
-    await (await openCart(page)).getByRole('link', { name: 'Sign In' }).click()
+    await (await openCheckout(page)).getByRole('link', { name: 'Sign In' }).click()
 
     await expect(page).toHaveURL(/\/login$/)
     await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -660,7 +673,7 @@ test.describe('public browsing, sign-in only at checkout', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
 
     // Paying is a fresh, deliberate action through the unchanged checkout.
-    const again = await openCart(page)
+    const again = await openCheckout(page)
     await again.getByLabel('Email').fill('buyer@example.com')
     await again.getByLabel('Phone').fill('9876543210')
     await again.locator('label:has(input[type=radio][value="1"])').click()
@@ -678,7 +691,7 @@ test.describe('public browsing, sign-in only at checkout', () => {
     await page.getByRole('button', { name: 'Add Tech Maintenance to cart' }).click()
     await expect(page.getByRole('button', { name: 'Cart, 1 item' })).toBeVisible()
     await page.goto('/about')
-    await (await openCart(page)).getByRole('link', { name: 'Create Account' }).click()
+    await (await openCheckout(page)).getByRole('link', { name: 'Create Account' }).click()
 
     await expect(page).toHaveURL(/\/register$/)
     await page.getByLabel('Full name').fill('Ravi Kumar')
@@ -701,7 +714,7 @@ test.describe('public browsing, sign-in only at checkout', () => {
     await installMocks(page, { signedIn: false })
     await page.goto('/services')
     await page.getByRole('button', { name: 'Add Tech Maintenance to cart' }).click()
-    await (await openCart(page)).getByRole('link', { name: 'Sign In' }).click()
+    await (await openCheckout(page)).getByRole('link', { name: 'Sign In' }).click()
     await page.getByRole('link', { name: 'Create an account' }).click()
     await expect(page).toHaveURL(/\/register$/)
     await page.getByLabel('Full name').fill('Ravi Kumar')
@@ -717,7 +730,7 @@ test.describe('public browsing, sign-in only at checkout', () => {
     await installMocks(page, { signedIn: true })
     await page.goto('/services')
     await page.getByRole('button', { name: 'Add Tech Maintenance to cart' }).click()
-    const drawer = await openCart(page)
+    const drawer = await openCheckout(page)
     await expect(drawer.getByRole('heading', { name: 'Sign in to continue' })).toHaveCount(0)
     await expect(drawer.getByRole('radio')).toHaveCount(2)
     await expect(drawer.getByRole('button', { name: /^Pay Now,/ })).toBeVisible()

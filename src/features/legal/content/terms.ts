@@ -1,4 +1,4 @@
-import { SITE } from '@/lib/site'
+import { LEGAL, SITE } from '@/lib/site'
 import type { PolicyDocument } from '../types'
 
 const CO = SITE.legalName
@@ -51,7 +51,7 @@ export const TERMS: PolicyDocument = {
       id: 'company-information',
       title: 'Company Information',
       blocks: [
-        `The Website is operated by ${CO}. Our published address is ${SITE.address.single}. You can reach us at [${SITE.email}](mailto:${SITE.email}) or on [${SITE.phone}](tel:${SITE.phone}). Full details appear in section 26 below.`,
+        `The Website is operated by ${CO} (CIN ${LEGAL.cin}, GSTIN ${LEGAL.gstin}). Our registered office is ${LEGAL.registeredOffice}. Our principal place of business under our GST registration is ${SITE.address.single}. You can reach us at [${SITE.email}](mailto:${SITE.email}) or on [${SITE.phone}](tel:${SITE.phone}). Full details appear in section 26 below.`,
       ],
     },
     {

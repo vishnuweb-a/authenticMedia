@@ -10,6 +10,6 @@ export const POLICY_META: {
   readonly effectiveDate: string | null
 } = {
   version: '1.0-draft',
-  preparedOn: '2 November 2026',
+  preparedOn: '7 December 2026',
   effectiveDate: null,
 }

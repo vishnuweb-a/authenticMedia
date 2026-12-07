@@ -17,7 +17,7 @@ function CompanyContactDetails() {
       {LEGAL.registeredOffice && <p>Registered office: {LEGAL.registeredOffice}</p>}
       <p className="flex gap-2">
         <MapPin aria-hidden="true" className="mt-1 size-4 shrink-0 text-primary-mid" />
-        {SITE.address.single}
+        <span>GST principal place of business: {SITE.address.single}</span>
       </p>
       <p className="flex gap-2">
         <Mail aria-hidden="true" className="mt-1 size-4 shrink-0 text-primary-mid" />

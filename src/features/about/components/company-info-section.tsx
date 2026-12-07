@@ -14,6 +14,7 @@ import { ROUTES } from '@/routes/paths'
  */
 export function CompanyInfoSection() {
   const facts: { label: string; value: ReactNode }[] = [
+    { label: 'Brand name', value: SITE.shortName },
     { label: 'Registered name', value: SITE.legalName },
     { label: 'Company type', value: 'Private limited company, incorporated in India' },
     {
@@ -39,9 +40,18 @@ export function CompanyInfoSection() {
       ),
     },
     ...(LEGAL.cin ? [{ label: 'CIN', value: LEGAL.cin }] : []),
+    {
+      label: 'Company registration number',
+      value: `${LEGAL.registrationNumber} (${LEGAL.registrar})`,
+    },
+    { label: 'Date of incorporation', value: LEGAL.incorporationDate },
     ...(LEGAL.gstin ? [{ label: 'GSTIN', value: LEGAL.gstin }] : []),
+    {
+      label: 'GST registration',
+      value: `${LEGAL.gstRegistrationType} registration, from ${LEGAL.gstRegistrationDate}`,
+    },
     ...(LEGAL.registeredOffice ? [{ label: 'Registered office', value: LEGAL.registeredOffice }] : []),
-    { label: 'Business address (books of account)', value: SITE.address.single },
+    { label: 'GST principal place of business', value: SITE.address.single },
   ]
 
   return (
@@ -66,6 +76,10 @@ export function CompanyInfoSection() {
           ))}
         </dl>
       </Card>
+      <p className="mx-auto mt-4 max-w-4xl text-[14px] text-text-subtle">
+        Incorporation and GST registration identify the company. They are not a licence or approval
+        to carry on any regulated activity, including regulated financial services.
+      </p>
 
       {LEGAL.directors.length > 0 && (
         <div className="mx-auto mt-14 max-w-4xl">

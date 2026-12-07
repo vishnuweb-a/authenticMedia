@@ -59,17 +59,25 @@ export function Footer() {
             </ul>
           </nav>
 
-          {/* Registered office */}
+          {/* Two different addresses, labelled so neither reads as the other. */}
           <section className="flex flex-col gap-4">
-            <FooterHeading>Registered Office</FooterHeading>
+            {LEGAL.registeredOffice && (
+              <>
+                <FooterHeading>Registered Office</FooterHeading>
+                <address className="text-[15px] leading-relaxed text-text-muted not-italic">
+                  {LEGAL.registeredOffice}
+                </address>
+              </>
+            )}
+            <FooterHeading>GST Principal Place of Business</FooterHeading>
             <address className="text-[15px] leading-relaxed text-text-muted not-italic">
-              {LEGAL.registeredOffice ?? SITE.address.single}
+              {SITE.address.single}
             </address>
           </section>
 
           {/* Contact info */}
           <section className="flex flex-col gap-4">
-            <FooterHeading>Contact Info</FooterHeading>
+            <FooterHeading>Customer Support</FooterHeading>
             <ul className="flex flex-col gap-3 text-[15px] text-text-muted">
               <ContactRow icon={<Phone className="size-4" />}>
                 <a href={`tel:${SITE.phone}`} className="rounded-md hover:text-text">

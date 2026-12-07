@@ -89,17 +89,24 @@ describe('published company details', () => {
     expect(LEGAL.registeredOffice).toContain('Manish Global Mall')
     expect(LEGAL.registeredOffice).toContain('Dwarka')
     expect(LEGAL.registeredOffice).toContain('110075')
-    expect(SITE.address.single).toContain('Noida')
+    expect(SITE.address.single).toContain('Noida, Gautambuddha Nagar, Uttar Pradesh – 201301')
+    expect(LEGAL.incorporationDate).toBe('18 June 2024')
+    expect(LEGAL.gstRegistrationDate).toBe('20 February 2026')
+    // The CIN ends in the ROC registration number.
+    expect(LEGAL.cin?.endsWith(LEGAL.registrationNumber)).toBe(true)
+    // A GSTIN starts with the state code of the GST address: 09 is Uttar Pradesh.
+    expect(LEGAL.gstin?.startsWith('09')).toBe(true)
     expect(LEGAL.cin).toBe('U73100DL2024PTC432840')
     expect(LEGAL.gstin).toBe('09ABACA8829R1ZU')
     expect(LEGAL.directors.map((d) => d.name)).toEqual(['Aliya Khan', 'Afsheen Khan'])
   })
 
-  it('grievance page names Aliya Khan with the company phone and email', async () => {
+  it('grievance page names no officer and gives the company phone and email', async () => {
     vi.resetModules()
     const { GRIEVANCE } = await import('@/features/legal/content/grievance')
     const body = JSON.stringify(GRIEVANCE.sections)
-    expect(body).toContain('Name: Aliya Khan')
+    expect(LEGAL.grievanceOfficer).toBeNull()
+    expect(body).not.toContain('Aliya')
     expect(body).toContain('7669438261')
     expect(body).toContain('mailto:contact@authenticmedia.fun')
   })

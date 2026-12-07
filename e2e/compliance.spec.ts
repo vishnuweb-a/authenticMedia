@@ -106,3 +106,46 @@ test.describe('cart loading and errors', () => {
     await expect(drawer.getByText('Tech Maintenance')).toBeVisible()
   })
 })
+
+test.describe('company and seller information', () => {
+  const SIZES = [[390, 844], [844, 390], [768, 1024], [1200, 800], [1440, 900]] as const
+  const GSTIN = '09ABACA8829R1ZU'
+
+  test.beforeEach(() => {
+    test.skip(test.info().project.name !== 'desktop-1440', 'sets its own viewports')
+  })
+
+  for (const [width, height] of SIZES) {
+    test(`both addresses, no sideways scroll at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await installMocks(page, { signedIn: false, seedCart: ['tech-maintenance'] })
+      const noOverflow = () =>
+        page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+
+      for (const path of ['/', '/about', '/contact', '/terms', '/privacy', '/refund', '/service-delivery-policy', '/grievance-redressal', '/faq']) {
+        await page.goto(path)
+        const footer = page.locator('footer')
+        await expect(footer).toContainText('Manish Global Mall')
+        await expect(footer).toContainText('Ithum Heights')
+        await expect(footer).toContainText(GSTIN)
+        expect(await noOverflow(), path).toBeLessThanOrEqual(0)
+        if (path === '/about' || path === '/contact') {
+          await page.screenshot({ path: `test-results/screenshots/company/${path.slice(1)}-${width}.png`, fullPage: true })
+        }
+      }
+
+      await page.goto('/services')
+      const drawer = await openCheckout(page)
+      const seller = drawer.getByRole('region', { name: 'Seller information' })
+      await expect(seller).toContainText(GSTIN)
+      await expect(seller).toContainText('Ithum Heights')
+      for (const name of ['Terms & Conditions', 'Privacy Policy', 'Refund & Cancellation Policy', 'Service Delivery Policy']) {
+        await expect(drawer.getByRole('link', { name })).toBeVisible()
+      }
+      expect(await drawer.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+      await seller.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: `test-results/screenshots/company/checkout-${width}.png` })
+      expect(await seriousAxe(page, '[role="dialog"]')).toEqual([])
+    })
+  }
+})

@@ -3,12 +3,13 @@ import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import { Section } from '@/components/layout'
-import { ServiceIcon, isServiceIconName } from '@/components/shared'
+import { GstNote, ServiceIcon, isServiceIconName } from '@/components/shared'
 import { Button, Card } from '@/components/ui'
 import { ABOUT_APPROACH_STEPS } from '@/features/about'
 import { REFUND, useDocumentMeta } from '@/features/legal'
 import { CatalogueError, getServiceDemoVideo, useAddToCart, useService } from '@/features/services'
-import { formatInr } from '@/lib/format'
+import { formatInr, formatInrPaise } from '@/lib/format'
+import { GST, splitInclusiveGst } from '@/lib/gst'
 import { ROUTES, serviceDemoPath, servicePath } from '@/routes/paths'
 import type { Service } from '@/types'
 import { NotFoundPage } from './not-found-page'
@@ -199,6 +200,8 @@ function ServiceDetail({ service }: { service: Service }) {
           <Card>
             <p className="text-sm font-semibold text-text-muted">Price</p>
             <p className="mt-1 text-4xl font-bold text-text">{formatInr(service.price)}</p>
+            <GstNote className="mt-1" />
+            <GstBreakdown price={service.price} />
             <Button
               variant="primary"
               className="mt-6 w-full"
@@ -223,6 +226,34 @@ function ServiceDetail({ service }: { service: Service }) {
         </aside>
       </div>
     </Section>
+  )
+}
+
+function GstBreakdown({ price }: { price: number }) {
+  if (!GST) return null
+  const { taxable, gst } = splitInclusiveGst(price, GST.ratePercent)
+
+  return (
+    <div className="mt-5 border-t border-border pt-4">
+      <h2 className="text-sm font-semibold text-text">Price details</h2>
+      <dl className="mt-2 space-y-1.5 text-[14px] text-text-muted">
+        <div className="flex justify-between gap-4">
+          <dt>Taxable value</dt>
+          <dd>{formatInrPaise(taxable)}</dd>
+        </div>
+        <div className="flex justify-between gap-4">
+          <dt>GST ({GST.ratePercent}%)</dt>
+          <dd>{formatInrPaise(gst)}</dd>
+        </div>
+        <div className="flex justify-between gap-4 border-t border-border pt-1.5 text-[16px] font-bold text-text">
+          <dt>Total payable</dt>
+          <dd>{formatInrPaise(price)}</dd>
+        </div>
+      </dl>
+      <p className="mt-2 text-[13px] text-text-muted">
+        The displayed price already includes GST.
+      </p>
+    </div>
   )
 }
 

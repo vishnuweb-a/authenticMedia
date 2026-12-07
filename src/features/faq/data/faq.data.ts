@@ -1,3 +1,4 @@
+import { GST } from '@/lib/gst'
 import { SITE } from '@/lib/site'
 
 export interface FaqItem {
@@ -12,6 +13,8 @@ export interface FaqGroup {
   title: string
   items: readonly FaqItem[]
 }
+
+export const FAQ_UPDATED_ON = '7 December 2026'
 
 const MAIL = `[${SITE.email}](mailto:${SITE.email})`
 
@@ -79,6 +82,9 @@ export const FAQ_GROUPS: readonly FaqGroup[] = [
         question: 'How are service prices determined?',
         answer: [
           'Each catalogue service has a fixed price, shown on the service card and in your cart before you pay. The price covers the service as summarised on its card; where a service needs a more precise scope (for example, which website or system is covered), we confirm that scope with you in writing before or when work begins. Anything beyond the confirmed scope is discussed with you first and is never charged without your agreement.',
+          ...(GST
+            ? [`Published prices include GST at ${GST.ratePercent}%. GST is not added on top at checkout.`]
+            : []),
         ],
       },
     ],

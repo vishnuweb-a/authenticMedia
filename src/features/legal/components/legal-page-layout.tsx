@@ -45,7 +45,7 @@ export function LegalPageLayout({ doc }: { doc: PolicyDocument }) {
       <header className="max-w-3xl">
         <h1 className="text-[34px] lg:text-5xl">{doc.title}</h1>
         <p className="mt-4 text-[14px] text-text-subtle">
-          Version {POLICY_META.version} · Prepared {POLICY_META.preparedOn} · Effective date:{' '}
+          Version {doc.version ?? POLICY_META.version} · Prepared {POLICY_META.preparedOn} · Effective date:{' '}
           {effective}
         </p>
         <p className="mt-6 text-[17px] leading-[1.7] text-text-muted">

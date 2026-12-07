@@ -2,7 +2,7 @@ import { PlayCircle } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { Button, Card } from '@/components/ui'
-import { ServiceIcon, isServiceIconName } from '@/components/shared'
+import { GstNote, ServiceIcon, isServiceIconName } from '@/components/shared'
 import { formatInr } from '@/lib/format'
 import { serviceDemoPath, servicePath } from '@/routes/paths'
 import { getServiceDemoVideo } from '../data/demo-videos.data'
@@ -87,6 +87,7 @@ export function ServiceCard({ service }: ServiceCardProps) {
         >
           {isAdded ? 'Added' : 'Add to Cart'}
         </Button>
+        <GstNote className="mt-2" />
       </div>
     </Card>
   )

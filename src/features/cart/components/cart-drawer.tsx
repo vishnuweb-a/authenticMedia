@@ -173,7 +173,7 @@ export function CartDrawer() {
                     <ArrowLeft aria-hidden="true" className="size-4" />
                     Back to cart
                   </button>
-                  <PriceSummary total={total} itemCount={itemCount} items={items} />
+                  <PriceSummary items={items} listItems />
                 </>
               ) : (
                 <>
@@ -182,7 +182,7 @@ export function CartDrawer() {
                       <CartLineItem key={item.serviceId} item={item} onRemove={removeItem} />
                     ))}
                   </ul>
-                  <PriceSummary total={total} itemCount={itemCount} />
+                  <PriceSummary items={items} />
                 </>
               )}
 

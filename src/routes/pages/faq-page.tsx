@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 
 import { Section, SectionHeading } from '@/components/layout'
 import { GradientText } from '@/components/ui'
-import { FAQ_GROUPS } from '@/features/faq/data/faq.data'
+import { FAQ_GROUPS, FAQ_UPDATED_ON } from '@/features/faq/data/faq.data'
 import { InlineText, useDocumentMeta } from '@/features/legal'
 import { ROUTES } from '@/routes/paths'
 
@@ -123,6 +123,8 @@ export function FaqPage() {
           </Link>{' '}
           and we will help.
         </p>
+
+        <p className="text-[14px] text-text-subtle">Last updated {FAQ_UPDATED_ON}</p>
       </div>
     </Section>
   )

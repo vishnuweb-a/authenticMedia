@@ -1,7 +1,7 @@
 import { Check, Plus } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
-import { ServiceIcon, isServiceIconName } from '@/components/shared'
+import { GstNote, ServiceIcon, isServiceIconName } from '@/components/shared'
 import { useAddToCart } from '@/features/services'
 import { formatInr } from '@/lib/format'
 import { servicePath } from '@/routes/paths'
@@ -65,6 +65,8 @@ export function SearchResultRow({ result, onNavigate }: SearchResultRowProps) {
               {service.tier === 'core' ? 'Core' : 'Micro'}
             </span>
           </span>
+
+          <GstNote className="mt-1" />
 
           {/* Only shown when the hit was somewhere the user cannot already see. */}
           {matchedOn !== 'title' && excerpt && (

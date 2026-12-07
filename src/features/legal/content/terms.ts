@@ -10,6 +10,7 @@ export const TERMS: PolicyDocument = {
   metaDescription:
     'The terms that apply when you browse authenticmedia.fun and order IT and digital services from Authentic Media and IT Sector Private Limited.',
   path: '/terms',
+  version: '1.1-draft',
   intro: `These Terms & Conditions govern your use of ${SITE.website} and your purchase of services from ${CO}. Please read them together with our [Refund & Cancellation Policy](/refund), [Privacy Policy](/privacy) and [Service Delivery Policy](/service-delivery-policy).`,
   sections: [
     {

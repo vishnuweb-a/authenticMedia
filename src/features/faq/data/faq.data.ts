@@ -14,6 +14,8 @@ export interface FaqGroup {
   items: readonly FaqItem[]
 }
 
+export const FAQ_UPDATED_ON = '7 December 2026'
+
 const MAIL = `[${SITE.email}](mailto:${SITE.email})`
 
 /**

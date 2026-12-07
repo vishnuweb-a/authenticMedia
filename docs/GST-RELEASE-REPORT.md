@@ -2,15 +2,11 @@
 
 Branch `release/gst-price-breakdown`, based on `df08f91`.
 
-## Release status: NOT APPROVED FOR PRODUCTION
+## Release status: authorised for production
 
-Merging to `main` publishes GST claims. Do not merge until both are done:
+The merchant confirmed that all existing service prices include GST at 18% and authorised the release.
 
-- [ ] The merchant or CA confirms in writing that **every** current price **already includes GST at 18%**.
-- [ ] Final release approval.
-
-Also for the CA: the GSTIN is an Uttar Pradesh registration while the registered office is in Delhi. No CGST/SGST/IGST split, SAC code or invoice is shown.
-
+For the CA: the GSTIN is an Uttar Pradesh registration while the registered office is in Delhi. No CGST/SGST/IGST split, SAC code or invoice is shown.
 ## Before and after
 
 | Where | Before | After |
@@ -41,8 +37,8 @@ GST is rounded per line in integer paise, then the lines are added. Carts hold o
 | Check | Result |
 |---|---|
 | Typecheck, lint, production build | Pass (build warns about a chunk over 500 kB) |
-| Unit and mocked payment contract tests | 850 of 850 pass; 1 suite does not load (below) |
-| Playwright, 4 viewport widths | 341 pass, 23 skipped |
+| Unit and mocked payment contract tests | 851 of 851 pass; 1 suite does not load (below) |
+| Playwright, 4 viewport widths | 353 pass, 23 skipped |
 
 **Missing SQL fixture (separate issue):** `api/payments/test-service-101.test.ts` cannot open `supabase/migrations/20260901d_airpay_101_payment_test_service.sql`, which is not in this branch.
 
@@ -62,26 +58,32 @@ src/components/shared/index.ts
 src/features/cart/components/cart-drawer.tsx
 src/features/cart/components/cart-totals.tsx
 src/features/faq/data/faq.data.ts
+src/features/legal/components/legal-page-layout.tsx
 src/features/legal/content/terms.ts
+src/features/legal/types.ts
 src/features/search/components/search-result-row.tsx
 src/features/services/components/micro-service-card.tsx
 src/features/services/components/service-card.tsx
 src/lib/format.ts
 src/lib/gst.test.ts
 src/lib/gst.ts
+src/routes/pages/faq-page.tsx
 src/routes/pages/service-detail-page.tsx
 ```
 
 ## Deployment and rollback
 
-Not pushed or deployed. After approval: push, open a pull request, check the Vercel preview, merge, then check the live pages up to the Pay button without paying.
+Release steps: push, open a pull request, check the Vercel preview, merge, then check the live pages up to the Pay button without paying.
 
-Rollback target (current production): GitHub deployment `8346551747`, commit `df08f91`,
+Rollback target (current production): Vercel deployment `dpl_H2v67YKfd8yHeyDGxrU7c9pdH8Vs`, GitHub deployment `8346551747`, commit `df08f91`,
 `https://authentic-media-8kzgsamcn-vishnus-projects-c4d53dca.vercel.app`.
 
 To roll back, promote that deployment in Vercel (Instant Rollback), then revert the merge commit on `main`. No database change is involved.
 
-## Not done
+## Catalogue count
 
-- The shared policy version and date were not changed, although the Terms wording was.
-- Search-result labels have no browser test.
+The code catalogue has 17 services and all 17 are tested. The live site listed 15 before this release (Fintech Partner and Collection Partner are not listed). The release brief said 16.
+
+## Revision metadata
+
+Terms is now version `1.1-draft` and the FAQ shows "Last updated 7 December 2026". No effective date is set; the other policies are unchanged.

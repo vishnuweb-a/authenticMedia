@@ -12,6 +12,8 @@ export interface PolicyDocument {
   readonly metaTitle: string
   readonly metaDescription: string
   readonly path: string
+  /** Set when this document has been revised on its own. */
+  readonly version?: string
   readonly intro: string
   readonly sections: readonly PolicySection[]
 }

@@ -30,6 +30,14 @@ describe('GST presentation', () => {
     expect(ALL_SERVICES.filter((s) => !listed.has(s.price))).toEqual([])
   })
 
+  it('splits all 17 catalogue services so the parts add back to the price', () => {
+    expect(ALL_SERVICES).toHaveLength(17)
+    for (const { price } of ALL_SERVICES) {
+      const { taxable, gst } = splitInclusiveGst(price, 18)
+      expect(Math.round(taxable * 100) + Math.round(gst * 100)).toBe(price * 100)
+    }
+  })
+
   it('never changes the total, for any amount in paise', () => {
     for (let paise = 1; paise <= 200_000; paise += 1) {
       const { taxable, gst } = splitInclusiveGst(paise / 100, 18)

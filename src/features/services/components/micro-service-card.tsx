@@ -3,7 +3,7 @@ import { Check } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { Button, Card } from '@/components/ui'
-import { ServiceIcon, isServiceIconName } from '@/components/shared'
+import { GstNote, ServiceIcon, isServiceIconName } from '@/components/shared'
 import { formatInr } from '@/lib/format'
 import { servicePath } from '@/routes/paths'
 import { useAddToCart } from '../hooks/use-add-to-cart'
@@ -75,6 +75,7 @@ export function MicroServiceCard({ service }: ServiceCardProps) {
         >
           {isAdded ? 'Added' : 'Add to Cart'}
         </Button>
+        <GstNote className="mt-2" />
       </div>
     </Card>
   )

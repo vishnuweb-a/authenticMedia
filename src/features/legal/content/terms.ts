@@ -1,3 +1,4 @@
+import { GST } from '@/lib/gst'
 import { LEGAL, SITE } from '@/lib/site'
 import type { PolicyDocument } from '../types'
 
@@ -91,7 +92,11 @@ export const TERMS: PolicyDocument = {
       title: 'Pricing and Taxes',
       blocks: [
         'Prices are shown in Indian Rupees (INR). The amount charged is calculated by our systems from the current price of the Services in your cart at the time you pay; the total shown in your cart before payment is the amount you will be asked to pay.',
-        'We may change prices at any time, but a change does not affect an Order for which Payment has already been confirmed. Where taxes (such as GST) or other fees apply to an Order, they will be disclosed to you as required by law. If a price is shown to you in error, we will tell you and give you the choice to proceed at the correct price or cancel with a full refund.',
+        'We may change prices at any time, but a change does not affect an Order for which Payment has already been confirmed. ' +
+          (GST
+            ? `Published Service prices include GST at ${GST.ratePercent}%; it is not added to them at checkout. Where any other tax or fee applies`
+            : 'Where taxes (such as GST) or other fees apply') +
+          ' to an Order, this will be disclosed to you as required by law. If a price is shown to you in error, we will tell you and give you the choice to proceed at the correct price or cancel with a full refund.',
       ],
     },
     {

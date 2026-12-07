@@ -7,3 +7,8 @@
 export function formatInr(amount: number): string {
   return `₹${amount.toLocaleString('en-IN')}`
 }
+
+/** For price breakdowns, where paise matter: 999 -> "₹999.00". */
+export function formatInrPaise(amount: number): string {
+  return `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}

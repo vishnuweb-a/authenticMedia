@@ -36,7 +36,7 @@ export const CONTACT_DIRECT: ContactSectionContent = {
     'Whether you have a question, want to know more about our services, or are ready to start your project, our team is here to help you at every step.',
 }
 
-/** [VERIFIED] — four rows, in this order, with these labels and values. */
+/** Customer support rows. Addresses are listed separately, each under its own heading. */
 export const CONTACT_CHANNELS: readonly ContactChannel[] = [
   {
     id: 'email',
@@ -51,12 +51,6 @@ export const CONTACT_CHANNELS: readonly ContactChannel[] = [
     label: 'Phone',
     value: SITE.phone,
     href: `tel:${SITE.phone}`,
-  },
-  {
-    id: 'address',
-    icon: 'pin',
-    label: 'Address',
-    value: SITE.address.single,
   },
   {
     id: 'website',

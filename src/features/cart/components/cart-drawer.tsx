@@ -14,6 +14,7 @@ import { CartSummary } from './cart-summary'
 import { PriceSummary, StepFooter } from './cart-totals'
 import { CheckoutAwaitingPanel } from './checkout-awaiting-panel'
 import { CheckoutSignInPrompt } from './checkout-sign-in-prompt'
+import { SellerDetails } from './seller-details'
 import { useCheckout } from '../hooks/use-checkout'
 import { useDialogBehavior } from '@/hooks'
 
@@ -210,12 +211,15 @@ export function CartDrawer() {
                 </>
               )}
 
+              {inCheckout && <SellerDetails />}
+
               {inCheckout && (
                 // The payment panel carries its own policy links.
                 <p className="text-[13px] leading-relaxed text-text-muted">
                   {!showPayment && (
                     <>
                       <PolicyLink to={ROUTES.terms}>Terms & Conditions</PolicyLink> ·{' '}
+                      <PolicyLink to={ROUTES.privacy}>Privacy Policy</PolicyLink> ·{' '}
                       <PolicyLink to={ROUTES.refund}>Refund & Cancellation Policy</PolicyLink> ·{' '}
                       <PolicyLink to={ROUTES.serviceDelivery}>Service Delivery Policy</PolicyLink> ·{' '}
                     </>

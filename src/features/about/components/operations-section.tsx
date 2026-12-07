@@ -65,6 +65,11 @@ export function ContactOfficeSection() {
               {LEGAL.registeredOffice ?? SITE.address.single}
             </span>
           </address>
+          <h3 className="mt-6 text-lg">GST principal place of business</h3>
+          <address className={`mt-3 not-italic ${row}`}>
+            <MapPin aria-hidden="true" className={icon} />
+            <span>{SITE.address.single}</span>
+          </address>
         </div>
         <div>
           <h3 className="text-lg">Contact</h3>

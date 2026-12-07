@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 
 import { Section } from '@/components/layout'
+import { LEGAL, SITE } from '@/lib/site'
 import { ROUTES } from '@/routes/paths'
 import { GradientText, SectionEyebrow } from '@/components/ui'
 import { SERVICE_ICONS } from '@/components/shared'
@@ -10,6 +11,10 @@ import {
   CONTACT_DIRECT,
   CONTACT_RESPONSE_NOTICE,
 } from '../data/contact.data'
+
+const PANEL = 'rounded-card border border-border bg-surface p-5'
+const LINK =
+  'rounded-sm font-semibold text-text-lavender underline underline-offset-2 hover:text-text'
 
 /**
  * DIRECT CONTACT. **[VERIFIED against inspiration/contact-us(screenshot).png]**
@@ -45,7 +50,8 @@ export function DirectContactSection() {
           {CONTACT_DIRECT.description}
         </p>
 
-        <ul className="mt-[38px] flex flex-col gap-[26px] sm:grid sm:grid-cols-2 sm:gap-x-10 lg:max-w-[860px]">
+        <h3 className="mt-[38px] text-lg">Customer support</h3>
+        <ul className="mt-5 flex flex-col gap-[26px] sm:grid sm:grid-cols-2 sm:gap-x-10 lg:max-w-[860px]">
           {CONTACT_CHANNELS.map((channel) => (
             <ContactChannelRow key={channel.id} channel={channel} />
           ))}
@@ -60,24 +66,38 @@ export function DirectContactSection() {
           </span>
         </p>
 
-        {/* Visible complaint path (audit report §4.2 — Grievance Officer). */}
-        <p className="mt-6 max-w-[382px] text-[15px] leading-[1.6] text-text-muted sm:max-w-[560px]">
-          Have a complaint about an order, payment or service? Follow our{' '}
-          <Link
-            to={ROUTES.grievance}
-            className="rounded-sm font-semibold text-text-lavender underline underline-offset-2 hover:text-text"
-          >
-            Grievance Redressal
-          </Link>{' '}
-          procedure, or check the{' '}
-          <Link
-            to={ROUTES.faq}
-            className="rounded-sm font-semibold text-text-lavender underline underline-offset-2 hover:text-text"
-          >
-            FAQs
-          </Link>
-          .
-        </p>
+        <div className="mt-8 grid max-w-[1000px] gap-4 text-[15px] leading-[1.6] text-text-muted lg:grid-cols-3">
+          {LEGAL.registeredOffice && (
+            <section className={PANEL}>
+              <h3 className="text-lg text-text">Registered office</h3>
+              <address className="mt-3 not-italic">
+                {SITE.legalName}
+                <br />
+                {LEGAL.registeredOffice}
+              </address>
+            </section>
+          )}
+          <section className={PANEL}>
+            <h3 className="text-lg text-text">GST principal place of business</h3>
+            <address className="mt-3 not-italic">{SITE.address.single}</address>
+            {LEGAL.gstin && <p className="mt-2">GSTIN: {LEGAL.gstin}</p>}
+          </section>
+          {/* Visible complaint path (audit report §4.2 — Grievance Officer). */}
+          <section className={PANEL}>
+            <h3 className="text-lg text-text">Grievance redressal</h3>
+            <p className="mt-3">
+              Have a complaint about an order, payment or service? Follow our{' '}
+              <Link to={ROUTES.grievance} className={LINK}>
+                Grievance Redressal
+              </Link>{' '}
+              procedure, or check the{' '}
+              <Link to={ROUTES.faq} className={LINK}>
+                FAQs
+              </Link>
+              .
+            </p>
+          </section>
+        </div>
       </div>
     </Section>
   )

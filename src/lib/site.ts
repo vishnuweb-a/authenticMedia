@@ -1,8 +1,8 @@
 /**
  * Organisation details.
  *
- * Every value here is verified in the reference captures (SCREEN-MAP.md →
- * Contact / Footer). Treat it as content, not as invented placeholder copy.
+ * Contact details come from the reference captures (SCREEN-MAP.md → Contact /
+ * Footer). Treat them as content, not as invented placeholder copy.
  */
 export const SITE = {
   legalName: 'Authentic Media and IT Sector Private Limited',
@@ -12,14 +12,10 @@ export const SITE = {
   email: 'contact@authenticmedia.fun',
   phone: '7669438261',
   website: 'authenticmedia.fun',
+  /** Principal place of business on the GST certificate. NOT the registered office. */
   address: {
-    lines: [
-      'Unit No. 44, Fourth Floor, Tower A,',
-      'Plot No. A-16, Ithum Heights,',
-      'Sector 62, Noida, Uttar Pradesh – 201301, India',
-    ],
     single:
-      'Unit No. 44, Fourth Floor, Tower A, Plot No. A-16, Ithum Heights, Sector 62, Noida, Uttar Pradesh – 201301, India',
+      'Unit No. 44, 4th Floor, Tower A, Plot No. A-16, Ithum Heights, Sector 62, Noida, Gautambuddha Nagar, Uttar Pradesh – 201301, India',
   },
   copyrightYear: 2026,
 } as const
@@ -53,23 +49,29 @@ export interface GrievanceOfficer {
 export const LEGAL: {
   cin: string | null
   gstin: string | null
-  /** Registered office per MCA records; the operating address is SITE.address. */
+  /** Registered office per MCA records; the GST place of business is SITE.address. */
   registeredOffice: string | null
+  registrationNumber: string
+  registrar: string
+  incorporationDate: string
+  gstRegistrationDate: string
+  gstRegistrationType: string
   directors: readonly Director[]
   grievanceOfficer: GrievanceOfficer | null
 } = {
   cin: 'U73100DL2024PTC432840',
   gstin: '09ABACA8829R1ZU',
   registeredOffice:
-    'Shop No. S-5, S/F, Plot No. 2, LSC-1, Manish Global Mall, District Court Complex, Dwarka, South West Delhi, Delhi – 110075, India',
+    'Shop No. S-5, S/F, Plot No. 2, LSC-1, Manish Global Mall, District Court Complex Dwarka, South West Delhi, Delhi – 110075, India',
+  registrationNumber: '432840',
+  registrar: 'ROC Delhi I',
+  incorporationDate: '18 June 2024',
+  gstRegistrationDate: '20 February 2026',
+  gstRegistrationType: 'Regular',
   directors: [
     { name: 'Aliya Khan', designation: 'Director' },
     { name: 'Afsheen Khan', designation: 'Director' },
   ],
-  grievanceOfficer: {
-    name: 'Aliya Khan',
-    designation: 'Director',
-    email: SITE.email,
-    phone: SITE.phone,
-  },
+  // Stays null until the merchant confirms a formal appointment.
+  grievanceOfficer: null,
 }

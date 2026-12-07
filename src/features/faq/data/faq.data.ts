@@ -188,7 +188,7 @@ export const FAQ_GROUPS: readonly FaqGroup[] = [
         id: 'data-protection',
         question: 'How is my information protected?',
         answer: [
-          'We use measures such as encrypted connections (HTTPS), restricted database access rules, server-side-only handling of payment secrets, and verification of payments with the gateway. We never receive your card number, UPI PIN or banking password — those are entered on the payment gateway’s own page. No online system is completely secure. What we collect, why, and your choices are explained in our [Privacy Policy](/privacy).',
+          'We use measures such as encrypted connections (HTTPS), server-side-only handling of payment secrets, and verification of payments with the gateway. We never receive your card number, UPI PIN or banking password — those are entered on the payment gateway’s own page. No online system is completely secure. What we collect, why, and your choices are explained in our [Privacy Policy](/privacy).',
         ],
       },
     ],

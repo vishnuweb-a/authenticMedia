@@ -13,6 +13,7 @@ end $$;
 drop function if exists public.create_indiplex_order(text[], text, uuid, text, text, text, text, uuid);
 drop function if exists public.attach_indiplex_order(text, text);
 drop function if exists public.settle_indiplex_order(text, text, text, text);
+drop function if exists public.create_indiplex_test_order(text, uuid);
 drop index if exists public.orders_indiplex_gateway_order_key;
 drop index if exists public.payments_indiplex_transaction_key;
 drop index if exists public.orders_indiplex_live_pending_guest_key;

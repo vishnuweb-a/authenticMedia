@@ -20,10 +20,14 @@ const db = vi.hoisted(() => ({
   unresolved: null as string | null,
   attachOk: true,
   limited: false,
+  verified: false,
 }))
 
 vi.mock('../../_lib/auth-store.js', async () => ({
-  ...(await import('../../_lib/session-test-fixture.js')).authStoreMock,
+  findSessionUser: async () => ({
+    ...(await import('../../_lib/session-test-fixture.js')).SIGNED_IN_USER,
+    email_verified_at: db.verified ? '2026-12-01T00:00:00Z' : null,
+  }),
   rateLimitHit: async () => !db.limited,
 }))
 
@@ -39,16 +43,17 @@ vi.mock('../../_lib/db.js', () => ({
     rpc: async (fn: string, args: Record<string, unknown>) => {
       db.rpc.push({ fn, args })
       if (db.rpcError) return { data: null, error: db.rpcError }
+      const totalInr = fn === 'create_indiplex_test_order' ? 1 : 499
       db.orders.set(args['p_order_ref'] as string, {
         reference: args['p_order_ref'],
         status: 'pending_payment',
-        totalInr: 499,
+        totalInr,
         accessToken: 'access-token',
         createdAt: '2026-12-22T00:00:00Z',
-        environment: args['p_gateway_environment'],
+        environment: args['p_gateway_environment'] ?? 'production',
         gatewayOrderId: null,
       })
-      return { data: [{ total_inr: 499, access_token: 'access-token' }], error: null }
+      return { data: [{ total_inr: totalInr, access_token: 'access-token' }], error: null }
     },
   }),
 }))
@@ -79,7 +84,7 @@ const relay = { calls: [] as string[], intent: {} as Record<string, unknown>, do
 
 beforeEach(() => {
   db.orders.clear()
-  Object.assign(db, { rpc: [], rpcError: null, unresolved: null, attachOk: true, limited: false })
+  Object.assign(db, { rpc: [], rpcError: null, unresolved: null, attachOk: true, limited: false, verified: false })
   Object.assign(relay, { calls: [], intent: {}, down: false, txnStatus: 'PENDING', code: 200 })
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname
@@ -95,12 +100,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 async function call(action: string, req: Partial<ApiRequest> = {}) {
-  const out = { code: 0, body: {} as Record<string, unknown> }
+  const out = { code: 0, body: {} as Record<string, unknown>, html: '' }
   const res: ApiResponse = {
     status(c) { out.code = c; return res },
     setHeader() { return res },
     json(b) { out.body = b as Record<string, unknown> },
-    send() {},
+    send(b) { out.html = b },
     end() {},
   }
   await handler({ method: 'GET', headers: {}, ...req, query: { action, ...req.query } }, res)
@@ -158,6 +163,49 @@ describe('availability', () => {
 
   it('an unknown action is a 404', async () => {
     for (const action of ['callback', 'constructor', '']) expect((await call(action)).code).toBe(404)
+  })
+})
+
+describe('private Re 1 test', () => {
+  const asTester = () => {
+    setProductionEnv()
+    db.verified = true
+    process.env['INDIPLEX_LIVE_PRIVATE_TEST_ENABLED'] = 'true'
+    process.env['INDIPLEX_LIVE_TESTER_USER_IDS'] = SIGNED_IN_USER.id
+  }
+  const open = () => call('test', { headers: HEADERS })
+  const start = (headers: Record<string, string> = HEADERS) => call('test', { method: 'POST', headers, body: { amount: 499 } })
+
+  it.each([
+    ['the tester flag is off', { INDIPLEX_LIVE_PRIVATE_TEST_ENABLED: 'false' }],
+    ['the account is not allowlisted', { INDIPLEX_LIVE_TESTER_USER_IDS: '' }],
+    ['the checkout flag is off', { INDIPLEX_CHECKOUT_ENABLED: 'false' }],
+    ['mock mode is configured', { INDIPLEX_ENV: 'uat', VERCEL_ENV: 'preview' }],
+  ])('is a 404 that touches nothing, even after public launch, when %s', async (_name, env) => {
+    asTester()
+    process.env['INDIPLEX_PRODUCTION_LAUNCH_ENABLED'] = 'true'
+    Object.assign(process.env, env)
+    expect(await open()).toMatchObject({ code: 404, html: '' })
+    expect((await start()).code).toBe(404)
+    expect(db.rpc).toHaveLength(0)
+    expect(relay.calls).toHaveLength(0)
+  })
+
+  it('shows the tester a page, then creates a Re 1 intent from no client input', async () => {
+    asTester()
+    expect((await open()).html).toContain('Create Re 1 payment')
+    const out = await start()
+    expect(out.body).toMatchObject({ amount: 1 })
+    expect(out.body['upiLink']).toContain('am=1.00')
+    expect(db.rpc).toEqual([
+      { fn: 'create_indiplex_test_order', args: { p_order_ref: out.body['orderRef'], p_app_user_id: SIGNED_IN_USER.id } },
+    ])
+  })
+
+  it('refuses a cross-site POST', async () => {
+    asTester()
+    expect((await start({ ...HEADERS, origin: 'https://evil.example' })).code).toBe(403)
+    expect(db.rpc).toHaveLength(0)
   })
 })
 

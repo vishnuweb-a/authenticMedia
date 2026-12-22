@@ -37,3 +37,9 @@ export async function isIndiplexCheckoutOpen(req: ApiRequest): Promise<boolean> 
   if (process.env['VERCEL_ENV'] !== 'production') return false
   return process.env['INDIPLEX_PRODUCTION_LAUNCH_ENABLED'] === 'true' || isLiveTester(req)
 }
+
+/** The Re 1 test: live, and tester-only even after public launch. */
+export async function isIndiplexPrivateTestOpen(req: ApiRequest): Promise<boolean> {
+  if (process.env['INDIPLEX_ENV']?.trim() !== 'production') return false
+  return (await isIndiplexCheckoutOpen(req)) && isLiveTester(req)
+}

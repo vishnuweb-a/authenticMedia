@@ -80,6 +80,22 @@ check('a failed order can never become paid', (await settle(c.ref, 'succeeded', 
 check('and no longer blocks the shopper', (await create(G(5), 'production')).ok)
 check('a foreign reference format is refused', await throws(() => db.query(`select * from public.create_indiplex_order(array['audit'], 'ISG1', $1::uuid, 'uat')`, [G(6)])))
 
+const testSql = sql('migrations/20261222b_indiplex_private_test_order.sql')
+await db.exec(testSql)
+await db.exec(testSql)
+const t = ref()
+const testOrder = await one(`select * from public.create_indiplex_test_order($1, $2::uuid)`, [t, U])
+check('the private test order is exactly Re 1', testOrder.total_inr === 1)
+check('it adds nothing to the catalogue', (await rows(`select 1 from services where price_inr = 1`)).length === 0)
+check('a second pending test order for the account is refused', await throws(() => db.query(`select * from public.create_indiplex_test_order($1, $2::uuid)`, [ref(), U])))
+check('a test order needs an account', await throws(() => db.query(`select * from public.create_indiplex_test_order($1, null)`, [ref()])))
+check('it settles like any order', (await settle(t, 'succeeded', 'TXN-TEST', 'production')) !== null && (await state(t)).status === 'paid')
+
+for (const role of ['anon', 'authenticated']) {
+  const p = await one(`select has_function_privilege($1, 'public.create_indiplex_test_order(text, uuid)', 'execute') p`, [role])
+  check(`${role} cannot execute create_indiplex_test_order`, !p.p)
+}
+
 for (const role of ['anon', 'authenticated']) {
   const r = await one(`select has_function_privilege($1, 'public.settle_indiplex_order(text, text, text, text)', 'execute') p`, [role])
   check(`${role} cannot execute settle_indiplex_order`, !r.p)

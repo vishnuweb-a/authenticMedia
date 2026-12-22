@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto'
+
 import { clientIp, hashToken, isRateLimited, isTrustedMutation, readSessionToken, requireSession } from '../../_lib/auth.js'
 import { findSessionUser } from '../../_lib/auth-store.js'
 import { hasContact, normaliseContact } from '../../_lib/contact.js'
 import { getServiceClient } from '../../_lib/db.js'
 import { header, noStore, safeEqual, type ApiRequest, type ApiResponse } from '../../_lib/http.js'
-import { isIndiplexCheckoutOpen } from '../../_lib/indiplex-checkout.js'
+import { isIndiplexCheckoutOpen, isIndiplexPrivateTestOpen } from '../../_lib/indiplex-checkout.js'
 import { loadIndiplexConfig, type IndiplexConfig } from '../../_lib/indiplex-config.js'
 import {
   attachIndiplexOrder,
@@ -17,12 +19,13 @@ import { buildUpiLink, generateIndiplexRef, registerIntent } from '../../_lib/in
 import { logEvent } from '../../_lib/log.js'
 
 /**
- * /api/payments/indiplex/{create,status,reconcile} — one function for all three.
+ * /api/payments/indiplex/{create,test,status,reconcile} — one function for all four.
  *
  * GET  create    → { available, testMode, desktopQr }
  * POST create    → catalogue-priced order + one UPI intent → { upiLink, … }.
  *                  The body carries slugs, guest token and contact; never an amount.
  * GET  status    → re-verifies a pending order, then reports the stored status.
+ * GET/POST test  → private Re 1 live test (testers only, 404 otherwise).
  * ANY  reconcile → the sweep, for the VPS timer (INDIPLEX_CRON_SECRET).
  *                  ?ref= checks that one order (relay/callback.mjs).
  */
@@ -30,6 +33,32 @@ import { logEvent } from '../../_lib/log.js'
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const SLUG_RE = /^[a-z0-9-]{1,80}$/
 const MAX_SERVICES = 25
+
+// Phone-friendly and self-contained. POSTs JSON so the ordinary CSRF guard applies.
+const TEST_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Private payment test</title>
+<style>body{font:18px/1.6 system-ui,sans-serif;max-width:30rem;margin:2rem auto;padding:0 1rem}button{font:inherit;padding:.6rem 1rem}a{display:block;margin:.75rem 0}</style></head>
+<body><main><h1>Private payment test</h1><p>Creates one real Re 1 order. Press only when you are ready to pay it.</p>
+<button type="button">Create Re 1 payment</button><div role="status"></div></main>
+<script>
+const button = document.querySelector('button'), out = document.querySelector('[role=status]')
+const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.textContent = text; out.append(a) }
+button.onclick = async () => {
+  button.disabled = true
+  out.textContent = 'Creating...'
+  try {
+    const res = await fetch(location.pathname, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error)
+    out.textContent = data.orderRef + ': Re ' + data.amount
+    link(data.upiLink, 'Pay with a UPI app')
+    link('/api/payments/indiplex/status?ref=' + data.orderRef + '&t=' + data.accessToken, 'Check status')
+  } catch (error) {
+    out.textContent = 'Not created: ' + error.message
+    button.disabled = false
+  }
+}
+</script></body></html>`
 
 const SWEEP_MIN_AGE_MS = 2 * 60 * 1000
 const SWEEP_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
@@ -67,10 +96,23 @@ function parseSlugs(value: unknown): string[] | null {
 }
 
 async function create(req: ApiRequest, res: ApiResponse): Promise<void> {
-  const loaded = (await isIndiplexCheckoutOpen(req)) ? config() : null
+  const privateTest = single(req.query?.['action']) === 'test'
+  const gate = privateTest ? isIndiplexPrivateTestOpen : isIndiplexCheckoutOpen
+  const loaded = (await gate(req)) ? config() : null
   const cfg = loaded?.enabled ? loaded : null
 
-  if (req.method === 'GET') {
+  if (req.method === 'GET' && privateTest && cfg !== null) {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8')
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow')
+    res.setHeader('Referrer-Policy', 'no-referrer')
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+    )
+    res.status(200).send(TEST_PAGE)
+    return
+  }
+  if (req.method === 'GET' && !privateTest) {
     res.status(200).json({
       available: cfg !== null,
       testMode: cfg?.env !== 'production',
@@ -78,7 +120,8 @@ async function create(req: ApiRequest, res: ApiResponse): Promise<void> {
     })
     return
   }
-  if (req.method !== 'POST') {
+  // An outsider gets 404 for any method on the test route, never 405.
+  if (req.method !== 'POST' && !(privateTest && cfg === null)) {
     res.setHeader('Allow', 'GET, POST')
     res.status(405).json({ error: 'method_not_allowed' })
     return
@@ -94,15 +137,17 @@ async function create(req: ApiRequest, res: ApiResponse): Promise<void> {
   }
   if (!(await requireSession(req, res))) return
 
-  const body = parseBody(req.body)
-  const slugs = parseSlugs(body['serviceSlugs'])
-  const guestToken = typeof body['guestToken'] === 'string' ? body['guestToken'].trim() : ''
+  // The test takes nothing from the body: no basket, no contact, no amount.
+  const body = privateTest ? {} : parseBody(req.body)
+  const slugs = privateTest ? [] : parseSlugs(body['serviceSlugs'])
+  const sentToken = typeof body['guestToken'] === 'string' ? body['guestToken'].trim() : ''
+  const guestToken = privateTest ? randomUUID() : sentToken
   if (slugs === null || !UUID_RE.test(guestToken)) {
     res.status(400).json({ error: 'invalid_request' })
     return
   }
   const contact = normaliseContact(body['contact'])
-  if (!hasContact(contact)) {
+  if (!privateTest && !hasContact(contact)) {
     res.status(400).json({ error: 'contact_required' })
     return
   }
@@ -135,31 +180,35 @@ async function create(req: ApiRequest, res: ApiResponse): Promise<void> {
   }
 
   const supabase = getServiceClient()
-  // The RPC would silently price only the matching services; refuse a partial basket.
-  const { data: active, error: lookupError } = await supabase
-    .from('services')
-    .select('slug')
-    .in('slug', slugs)
-    .eq('is_active', true)
-  if (lookupError || !Array.isArray(active)) {
-    return refuse(502, 'order_failed', 'indiplex.checkout.lookup_failed', { code: lookupError?.code })
-  }
-  if (active.length !== slugs.length) {
-    res.status(400).json({ error: 'invalid_services' })
-    return
+  if (!privateTest) {
+    // The RPC would silently price only the matching services; refuse a partial basket.
+    const { data: active, error: lookupError } = await supabase
+      .from('services')
+      .select('slug')
+      .in('slug', slugs)
+      .eq('is_active', true)
+    if (lookupError || !Array.isArray(active)) {
+      return refuse(502, 'order_failed', 'indiplex.checkout.lookup_failed', { code: lookupError?.code })
+    }
+    if (active.length !== slugs.length) {
+      res.status(400).json({ error: 'invalid_services' })
+      return
+    }
   }
 
   const orderRef = generateIndiplexRef()
-  const { data, error } = await supabase.rpc('create_indiplex_order', {
-    p_service_slugs: slugs,
-    p_order_ref: orderRef,
-    p_guest_token: guestToken,
-    p_gateway_environment: cfg.env,
-    p_contact_name: `${contact.firstName} ${contact.lastName}`.trim() || null,
-    p_contact_email: contact.email || null,
-    p_contact_phone: contact.phone || null,
-    p_app_user_id: appUserId,
-  })
+  const { data, error } = privateTest
+    ? await supabase.rpc('create_indiplex_test_order', { p_order_ref: orderRef, p_app_user_id: appUserId })
+    : await supabase.rpc('create_indiplex_order', {
+        p_service_slugs: slugs,
+        p_order_ref: orderRef,
+        p_guest_token: guestToken,
+        p_gateway_environment: cfg.env,
+        p_contact_name: `${contact.firstName} ${contact.lastName}`.trim() || null,
+        p_contact_email: contact.email || null,
+        p_contact_phone: contact.phone || null,
+        p_app_user_id: appUserId,
+      })
   // Covers a pending ISGPay order too, and a concurrent second tab.
   if (error?.code === 'IG409') {
     return refuse(409, 'payment_unresolved', 'indiplex.checkout.blocked_unresolved_atomic', { orderRef })
@@ -293,6 +342,7 @@ async function reconcile(req: ApiRequest, res: ApiResponse): Promise<void> {
 
 const ACTIONS: Readonly<Record<string, (req: ApiRequest, res: ApiResponse) => Promise<void>>> = {
   create,
+  test: create,
   status,
   reconcile,
 }

@@ -300,7 +300,7 @@ const ACTIONS: Readonly<Record<string, (req: ApiRequest, res: ApiResponse) => Pr
 export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
   noStore(res)
   const name = single(req.query?.['action'])
-  const action = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : undefined
+  const action = Object.prototype.hasOwnProperty.call(ACTIONS, name) ? ACTIONS[name] : undefined
   if (!action) {
     res.status(404).json({ error: 'not_found' })
     return

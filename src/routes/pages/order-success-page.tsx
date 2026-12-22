@@ -4,6 +4,7 @@ import { AlertCircle, CheckCircle2, Clock, Loader2, SearchX } from 'lucide-react
 import { Container, Section } from '@/components/layout'
 import { formatInr } from '@/lib/format'
 import { useOrderStatus } from '@/features/cart'
+import { INDIPLEX_REF_RE } from '@/services'
 
 /**
  * The post-payment landing page.
@@ -43,9 +44,10 @@ export function OrderSuccessPage() {
     )
   }
 
-  // ISGPay UAT: say so on every state, so a test can never read as a purchase.
+  // ISGPay UAT / Indiplex mock: say so on every state, so a test can never read as a purchase.
+  const isIndiplex = INDIPLEX_REF_RE.test(orderRef)
   const note = testMode
-    ? 'ISGPay sandbox test transaction — not a real purchase. No real money moves and no service is delivered.'
+    ? `${isIndiplex ? 'Indiplex' : 'ISGPay sandbox'} test transaction — not a real purchase. No real money moves and no service is delivered.`
     : undefined
 
   switch (state) {
@@ -68,7 +70,7 @@ export function OrderSuccessPage() {
         <Outcome
           icon={<CheckCircle2 aria-hidden="true" className="size-10 text-emerald-600" />}
           title="Sandbox test payment verified"
-          body={`The ISGPay sandbox confirmed this test payment${amount > 0 ? ` of ${formatInr(amount)}` : ''} with a server-side status check.`}
+          body={`The ${isIndiplex ? 'Indiplex test setup' : 'ISGPay sandbox'} confirmed this test payment${amount > 0 ? ` of ${formatInr(amount)}` : ''} with a server-side status check.`}
           reference={orderRef}
           note={note}
         />

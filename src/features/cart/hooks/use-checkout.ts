@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import {
+  canOpenUpiApps,
   createAirpayPayment,
+  createIndiplexPayment,
   createIsgpayPayment,
+  fetchIndiplexAvailability,
   fetchIsgpayAvailability,
   openPaymentWindow,
   PAYMENT_WINDOW_NAME,
   submitToAirpay,
   submitToIsgpay,
+  type IndiplexHandoff,
 } from '@/services'
 import { useCart } from '@/stores'
 import type { CheckoutGateway, CheckoutStatus } from '../types/cart.types'
@@ -38,6 +42,11 @@ export interface UseCheckoutResult {
   isgpayAvailable: boolean
   /** Server-reported: ISGPay is the UAT sandbox (true) or live production (false). */
   isgpayTestMode: boolean
+  /** Whether Indiplex (UPI) is offered to this browser on this device. */
+  indiplexAvailable: boolean
+  indiplexTestMode: boolean
+  /** Set while a UPI intent is waiting to be paid. */
+  upiPayment: (IndiplexHandoff & { readonly expiresAt: number }) | null
   /** Terms acceptance. Unticked by default; payment cannot start without it. */
   termsAccepted: boolean
   setTermsAccepted: (accepted: boolean) => void
@@ -108,6 +117,8 @@ export function useCheckout(): UseCheckoutResult {
   const [selectedGateway, setGateway] = useState<CheckoutGateway>(DEFAULT_GATEWAY)
   const [isgpayAvailable, setIsgpayAvailable] = useState(false)
   const [isgpayTestMode, setIsgpayTestMode] = useState(true)
+  const [indiplex, setIndiplex] = useState({ available: false, testMode: true })
+  const [upiPayment, setUpiPayment] = useState<UseCheckoutResult['upiPayment']>(null)
   const [termsAccepted, setTermsAcceptedState] = useState(false)
   const [termsError, setTermsError] = useState<string | null>(null)
   const [awaiting, setAwaiting] = useState<UseCheckoutResult['awaiting']>(null)
@@ -125,9 +136,24 @@ export function useCheckout(): UseCheckoutResult {
     }
   }, [])
 
-  // A sandbox choice the server no longer offers falls back to the default.
+  // A phone can open the UPI link; a desktop needs the QR code the server must allow.
+  useEffect(() => {
+    let cancelled = false
+    void fetchIndiplexAvailability().then(({ available, testMode, desktopQr }) => {
+      if (cancelled) return
+      setIndiplex({ available: available && (desktopQr || canOpenUpiApps()), testMode })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // A choice the server no longer offers falls back to the default.
   const gateway =
-    selectedGateway.kind === 'isgpay' && !isgpayAvailable ? DEFAULT_GATEWAY : selectedGateway
+    (selectedGateway.kind === 'isgpay' && !isgpayAvailable) ||
+    (selectedGateway.kind === 'indiplex' && !indiplex.available)
+      ? DEFAULT_GATEWAY
+      : selectedGateway
 
   const reset = useCallback(() => {
     setStatus('idle')
@@ -135,6 +161,7 @@ export function useCheckout(): UseCheckoutResult {
     setContactErrors({})
     setHasAttempted(false)
     setAwaiting(null)
+    setUpiPayment(null)
     setGateway(DEFAULT_GATEWAY)
     setTermsAcceptedState(false)
     setTermsError(null)
@@ -210,6 +237,35 @@ export function useCheckout(): UseCheckoutResult {
       }
       // Status stays 'pending' until the page unloads: no second order.
       submitToIsgpay(created.data)
+      return
+    }
+    // Indiplex: no hosted page. The server returns a upi:// link; the drawer
+    // shows it and polls. The cart is kept until the server says paid.
+    if (gateway.kind === 'indiplex') {
+      const { firstName, lastName } = splitName(contact.name)
+      const created = await createIndiplexPayment({
+        serviceSlugs: items.map((item) => item.serviceId),
+        contact: {
+          firstName,
+          lastName,
+          email: contact.email.trim(),
+          phone: normalisePhone(contact.phone),
+        },
+      })
+      if (!created.ok) {
+        setError(created.error.message)
+        setStatus('failed')
+        return
+      }
+      const mismatch = chargedAmountMismatch(total, created.data.amount)
+      if (mismatch) {
+        setError(mismatch)
+        setStatus('failed')
+        refresh()
+        return
+      }
+      setUpiPayment({ ...created.data, expiresAt: Date.now() + created.data.expiresInSeconds * 1000 })
+      setAwaiting({ orderRef: created.data.orderRef, accessToken: created.data.accessToken })
       return
     }
     const merchant = gateway.merchant
@@ -297,6 +353,9 @@ export function useCheckout(): UseCheckoutResult {
     setGateway,
     isgpayAvailable,
     isgpayTestMode,
+    indiplexAvailable: indiplex.available,
+    indiplexTestMode: indiplex.testMode,
+    upiPayment,
     termsAccepted,
     setTermsAccepted,
     termsError,

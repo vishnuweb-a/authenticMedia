@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 
 import {
+  fetchIndiplexOrderStatus,
   fetchIsgpayOrderStatus,
   fetchOrderStatus,
+  INDIPLEX_REF_RE,
   ISGPAY_REF_RE,
   type OrderPaymentState,
 } from '@/services'
@@ -36,6 +38,8 @@ function wait(ms: number): Promise<void> {
 export function useOrderStatus(
   orderRef: string | null,
   accessToken: string | null,
+  /** Longer polling for a UPI intent, which stays payable for minutes. */
+  { intervalMs = POLL_INTERVAL_MS, maxAttempts = MAX_ATTEMPTS }: { intervalMs?: number; maxAttempts?: number } = {},
 ): UseOrderStatusResult {
   const [state, setState] = useState<OrderPaymentState>('checking')
   const [amount, setAmount] = useState(0)
@@ -43,19 +47,24 @@ export function useOrderStatus(
   // says "possibly a test". The server's answer (stored order environment)
   // replaces it; until then an ISGPay order is labelled a test, never a purchase.
   const [reportedTestMode, setReportedTestMode] = useState<boolean | null>(null)
-  const testMode = reportedTestMode ?? (orderRef !== null && ISGPAY_REF_RE.test(orderRef))
+  const testMode =
+    reportedTestMode ?? (orderRef !== null && (ISGPAY_REF_RE.test(orderRef) || INDIPLEX_REF_RE.test(orderRef)))
 
   useEffect(() => {
     if (!orderRef || !accessToken) return
 
     let cancelled = false
-    const fetchStatus = ISGPAY_REF_RE.test(orderRef) ? fetchIsgpayOrderStatus : fetchOrderStatus
+    const fetchStatus = INDIPLEX_REF_RE.test(orderRef)
+      ? fetchIndiplexOrderStatus
+      : ISGPAY_REF_RE.test(orderRef)
+        ? fetchIsgpayOrderStatus
+        : fetchOrderStatus
 
     // The polling loop is an external system this effect synchronises with;
     // every state update below happens after an await, never synchronously
     // during the effect.
     async function run(): Promise<void> {
-      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         const result = await fetchStatus(orderRef as string, accessToken as string).catch(
           () => null,
         )
@@ -74,7 +83,7 @@ export function useOrderStatus(
           }
         }
 
-        await wait(POLL_INTERVAL_MS)
+        await wait(intervalMs)
         if (cancelled) return
       }
 
@@ -89,7 +98,7 @@ export function useOrderStatus(
     return () => {
       cancelled = true
     }
-  }, [orderRef, accessToken])
+  }, [orderRef, accessToken, intervalMs, maxAttempts])
 
   return { state, amount, testMode }
 }

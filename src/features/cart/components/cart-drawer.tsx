@@ -1,5 +1,5 @@
 import { ArrowLeft, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 
 import type { AuthRouteState } from '@/features/auth'
@@ -14,6 +14,7 @@ import { CartSummary } from './cart-summary'
 import { PriceSummary, StepFooter } from './cart-totals'
 import { CheckoutAwaitingPanel } from './checkout-awaiting-panel'
 import { CheckoutSignInPrompt } from './checkout-sign-in-prompt'
+import { IndiplexAwaitingPanel } from './indiplex-awaiting-panel'
 import { SellerDetails } from './seller-details'
 import { useCheckout } from '../hooks/use-checkout'
 import { useDialogBehavior } from '@/hooks'
@@ -50,6 +51,9 @@ export function CartDrawer() {
     setGateway,
     isgpayAvailable,
     isgpayTestMode,
+    indiplexAvailable,
+    indiplexTestMode,
+    upiPayment,
     termsAccepted,
     setTermsAccepted,
     termsError,
@@ -72,6 +76,11 @@ export function CartDrawer() {
   }
 
   useDialogBehavior(isOpen, panelRef, closeCart)
+
+  const finishUpiPayment = useCallback(() => {
+    reset()
+    closeCart()
+  }, [reset, closeCart])
 
   // A closed-and-reopened drawer should not still be showing the previous
   // attempt's success or failure message.
@@ -146,7 +155,9 @@ export function CartDrawer() {
           {/* There is no success state here: paying redirects to Airpay's
               hosted page, and the outcome is confirmed on /order-success after
               the server verifies it with Airpay (AIPAY-DOCS §14.1). */}
-          {awaiting ? (
+          {upiPayment ? (
+            <IndiplexAwaitingPanel payment={upiPayment} onDone={finishUpiPayment} />
+          ) : awaiting ? (
             /* The shopper is paying in a separate window because Airpay's
                dashboard sends that window to KKChat rather than back here
                (§8.1, §14.3). This tab waits and reports the verified outcome. */
@@ -196,6 +207,8 @@ export function CartDrawer() {
                     value={gateway}
                     isgpayAvailable={isgpayAvailable}
                     isgpayTestMode={isgpayTestMode}
+                    indiplexAvailable={indiplexAvailable}
+                    indiplexTestMode={indiplexTestMode}
                     disabled={status === 'pending'}
                     onChange={setGateway}
                   />

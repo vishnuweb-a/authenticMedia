@@ -19,8 +19,13 @@ export type {
 } from './orders'
 
 export {
+  canOpenUpiApps,
   createAirpayPayment,
+  createIndiplexPayment,
   createIsgpayPayment,
+  fetchIndiplexAvailability,
+  fetchIndiplexOrderStatus,
+  INDIPLEX_REF_RE,
   fetchIsgpayAvailability,
   fetchIsgpayOrderStatus,
   fetchOrderStatus,
@@ -37,7 +42,10 @@ export type {
   AirpayHandoff,
   AirpayMerchantChoice,
   CreateAirpayPaymentInput,
+  CreateIndiplexPaymentInput,
   CreateIsgpayPaymentInput,
+  IndiplexAvailability,
+  IndiplexHandoff,
   IsgpayHandoff,
   CreatePaymentInput,
   OrderPaymentState,

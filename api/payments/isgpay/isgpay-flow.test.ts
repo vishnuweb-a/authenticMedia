@@ -38,7 +38,7 @@ vi.mock('../../_lib/settle.js', () => ({
 
 const { settleIsgpayOrder } = await import('../../_lib/isgpay-settle.js')
 const airpayOrderStatus = (await import('../../orders/status.js')).default
-const uat = (await import('./uat.js')).default
+const uat = (await import('../../_lib/isgpay-uat-page.js')).default
 const ret = (await import('./return.js')).default
 const callback = (await import('./callback.js')).default
 const status = (await import('./status.js')).default

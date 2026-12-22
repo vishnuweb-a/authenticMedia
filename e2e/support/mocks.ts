@@ -22,6 +22,12 @@ export interface MockOptions {
   isgpay?: boolean
   /** Body of /api/payments/isgpay/status (ISG references only). */
   isgpayStatus?: Record<string, unknown>
+  /** Whether the server offers Indiplex (UPI). Default off. */
+  indiplex?: boolean
+  /** The server's INDIPLEX_DESKTOP_QR_ENABLED. Default off. */
+  indiplexDesktopQr?: boolean
+  /** Body of /api/payments/indiplex/status; a function is asked on every poll. */
+  indiplexStatus?: () => Record<string, unknown>
   /** Start signed in as the e2e account (default: signed in, since paying requires an account). */
   signedIn?: boolean
   /** Fail cart writes, or every cart read, until the log's switch is cleared. */
@@ -41,6 +47,7 @@ const E2E_USER = {
 export interface MockLog {
   createPaymentBodies: Record<string, unknown>[]
   isgpayCreateBodies: Record<string, unknown>[]
+  indiplexCreateBodies: Record<string, unknown>[]
   /** Raw form bodies POSTed to the (intercepted) ISGPay sandbox page. */
   isgpaySandboxPosts: string[]
   unmocked: string[]
@@ -50,6 +57,7 @@ export interface MockLog {
 
 export const ISGPAY_SANDBOX = 'https://sandbox.isgpay.com/ISGPay-Genius/request.action'
 export const E2E_ISG_REF = 'ISG0E2ETEST0123456789ABCDEF'
+export const E2E_IPX_REF = 'IPX0E2ETEST0123456789ABCDEF'
 
 const ROWS = ALL_SERVICES.map((s, i) => ({
   slug: s.id,
@@ -74,7 +82,7 @@ function json(body: unknown, status = 200) {
  * so a test fails loudly instead of quietly reaching a real service.
  */
 export async function installMocks(page: Page, options: MockOptions = {}): Promise<MockLog> {
-  const log: MockLog = { createPaymentBodies: [], isgpayCreateBodies: [], isgpaySandboxPosts: [], unmocked: [], cartFailure: options.cartFailure ?? null }
+  const log: MockLog = { createPaymentBodies: [], isgpayCreateBodies: [], indiplexCreateBodies: [], isgpaySandboxPosts: [], unmocked: [], cartFailure: options.cartFailure ?? null }
   const cart = new Set<string>(options.seedCart ?? [])
   const retired = options.retiredSlug
   const activeRows = ROWS.filter((r) => r.slug !== retired)
@@ -173,6 +181,36 @@ export async function installMocks(page: Page, options: MockOptions = {}): Promi
 
   await page.route('**/api/payments/isgpay/status**', (route) =>
     route.fulfill(json({ status: 'paid', amountInr: 499, settled: true, testMode: true, ...options.isgpayStatus })),
+  )
+
+  // Indiplex: availability, order + UPI intent, and the polled status.
+  await page.route('**/api/payments/indiplex/create', async (route, request) => {
+    if (request.method() === 'GET') {
+      return route.fulfill(
+        json({ available: options.indiplex === true, testMode: true, desktopQr: options.indiplexDesktopQr === true }),
+      )
+    }
+    const body = request.postDataJSON() as Record<string, unknown>
+    log.indiplexCreateBodies.push(body)
+    const slugs = (body.serviceSlugs as string[] | undefined) ?? []
+    const amount = activeRows.filter((r) => slugs.includes(r.slug)).reduce((sum, r) => sum + r.price_inr, 0)
+    return route.fulfill(
+      json({
+        orderRef: E2E_IPX_REF,
+        accessToken: 'e2e-ipx-token',
+        amount,
+        payeeName: 'MOCK PAYEE PRIVATE LIMITED',
+        upiLink: `upi://pay?pa=mock@mockbank&pn=Mock&mc=1520&tr=${E2E_IPX_REF}&am=${amount.toFixed(2)}&cu=INR`,
+        expiresInSeconds: 600,
+        testMode: true,
+      }),
+    )
+  })
+
+  await page.route('**/api/payments/indiplex/status**', (route) =>
+    route.fulfill(
+      json({ status: 'pending_payment', amountInr: 499, settled: false, testMode: true, ...options.indiplexStatus?.() }),
+    ),
   )
 
   await page.route('**/api/auth/**', async (route, request) => {

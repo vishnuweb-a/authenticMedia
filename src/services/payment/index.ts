@@ -31,6 +31,14 @@ export {
   submitToIsgpay,
 } from './isgpay-adapter'
 export type { CreateIsgpayPaymentInput, IsgpayHandoff } from './isgpay-adapter'
+export {
+  canOpenUpiApps,
+  createIndiplexPayment,
+  fetchIndiplexAvailability,
+  fetchIndiplexOrderStatus,
+  INDIPLEX_REF_RE,
+} from './indiplex-adapter'
+export type { CreateIndiplexPaymentInput, IndiplexAvailability, IndiplexHandoff } from './indiplex-adapter'
 
 /**
  * The active payment implementation.

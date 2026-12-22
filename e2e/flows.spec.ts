@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { ALL_SERVICES } from '../src/features/services/data/catalogue.data'
 import { SERVICE_DEMO_VIDEOS } from '../src/features/services/data/demo-videos.data'
-import { E2E_ACCOUNT, E2E_ISG_REF, installMocks, ISGPAY_SANDBOX, MOCK_GATEWAY } from './support/mocks'
+import { E2E_ACCOUNT, E2E_IPX_REF, E2E_ISG_REF, installMocks, ISGPAY_SANDBOX, MOCK_GATEWAY } from './support/mocks'
 
 async function shot(page: Page, project: string, name: string) {
   await page.screenshot({ path: `test-results/screenshots/${project}/${name}.png` })
@@ -744,5 +744,74 @@ test.describe('public browsing, sign-in only at checkout', () => {
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page).toHaveURL(/\/account$/)
     await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+})
+
+async function fillIndiplexCheckout(page: Page) {
+  await page.goto('/services')
+  await page.getByRole('button', { name: 'Add Tech Maintenance to cart' }).click()
+  const drawer = await openCheckout(page)
+  await drawer.getByLabel('Email').fill('test@example.com')
+  return drawer
+}
+
+const selectIndiplex = 'label:has(input[type=radio][value="indiplex"])'
+
+test.describe('Indiplex UPI checkout on a phone', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/141.0 Mobile Safari/537.36' })
+
+  test('UPI link, waiting, then the server says paid', async ({ page }, info) => {
+    let status: Record<string, unknown> = {}
+    const log = await installMocks(page, { indiplex: true, indiplexStatus: () => status })
+    const drawer = await fillIndiplexCheckout(page)
+
+    await expect(drawer.getByRole('radio')).toHaveCount(3)
+    await drawer.locator(selectIndiplex).click()
+    await drawer.getByRole('checkbox').check()
+    await drawer.getByRole('button', { name: /^Pay Now,/ }).dblclick()
+
+    const link = drawer.getByRole('link', { name: 'Pay with UPI app' })
+    await expect(link).toHaveAttribute('href', new RegExp(`^upi://pay\\?.*tr=${E2E_IPX_REF}&`))
+    await expect(drawer.getByText('MOCK PAYEE PRIVATE LIMITED')).toBeVisible()
+    await expect(drawer.getByText('Waiting for payment confirmation')).toBeVisible()
+    await expect(drawer.getByRole('button', { name: /^Pay Now,/ })).toHaveCount(0)
+    await expect(drawer.locator('img')).toHaveCount(0)
+    expect(log.indiplexCreateBodies).toHaveLength(1) // double-click → one order
+    expect(log.indiplexCreateBodies[0]).not.toHaveProperty('amount')
+    expect(await seriousAxe(page, '[role="dialog"]')).toEqual([])
+    await shot(page, info.project.name, 'indiplex-waiting-phone')
+
+    // Closing and reopening the cart keeps the same payment, with no second order.
+    await page.keyboard.press('Escape')
+    await openCart(page)
+    await expect(page.getByRole('link', { name: 'Pay with UPI app' })).toBeVisible()
+    expect(log.indiplexCreateBodies).toHaveLength(1)
+
+    status = { status: 'paid', settled: true }
+    await expect(page).toHaveURL(/\/order-success\?ref=IPX/, { timeout: 15_000 })
+    await expect(page.getByRole('heading', { name: 'Sandbox test payment verified' })).toBeVisible()
+    await expect(page.getByText('Indiplex test transaction', { exact: false })).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(log.unmocked).toEqual([])
+  })
+})
+
+test.describe('Indiplex UPI checkout on a desktop', () => {
+  test('is not offered unless the server allows the QR code', async ({ page }) => {
+    await installMocks(page, { indiplex: true })
+    const drawer = await fillIndiplexCheckout(page)
+    await expect(drawer.getByRole('radio')).toHaveCount(2)
+    await expect(drawer.getByText(/Indiplex/)).toHaveCount(0)
+  })
+
+  test('shows a QR code when allowed', async ({ page }, info) => {
+    await installMocks(page, { indiplex: true, indiplexDesktopQr: true })
+    const drawer = await fillIndiplexCheckout(page)
+    await drawer.locator(selectIndiplex).click()
+    await drawer.getByRole('checkbox').check()
+    await drawer.getByRole('button', { name: /^Pay Now,/ }).click()
+    await expect(drawer.getByRole('img', { name: /^UPI QR code to pay/ })).toBeVisible()
+    await expect(drawer.getByRole('link', { name: 'Pay with UPI app' })).toHaveCount(0)
+    await shot(page, info.project.name, 'indiplex-waiting-desktop')
   })
 })

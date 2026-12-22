@@ -8,7 +8,7 @@ export default defineConfig({
     // The default (cores - 1) forks starve each other's module RPC, so random
     // tests overrun the 5s budget; half the cores is stable and faster.
     maxWorkers: '50%',
-    include: ['api/**/*.test.ts', 'src/**/*.test.{ts,tsx}'],
+    include: ['api/**/*.test.ts', 'src/**/*.test.{ts,tsx}', 'relay/**/*.test.mjs'],
   },
   resolve: {
     alias: {

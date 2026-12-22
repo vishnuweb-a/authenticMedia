@@ -5,6 +5,7 @@ import { formatInr } from '@/lib/format'
 import { AirpayMark } from './airpay-mark'
 import { TotalRow } from './cart-totals'
 import { CheckoutPolicyConsent } from './checkout-policy-consent'
+import { IndiplexMark } from './indiplex-mark'
 import { IsgpayMark } from './isgpay-mark'
 import type { CheckoutGateway, CheckoutStatus } from '../types/cart.types'
 
@@ -64,7 +65,7 @@ export function CartSummary({
       />
 
       <div className="mt-[22px] flex h-[71px] items-center justify-between gap-4 rounded-2xl border border-border-drawer bg-surface-drawer-panel px-5">
-        {gateway === 'isgpay' ? <IsgpayMark /> : <AirpayMark />}
+        {gateway === 'isgpay' ? <IsgpayMark /> : gateway === 'indiplex' ? <IndiplexMark /> : <AirpayMark />}
 
         {/* Button hides its label while loading so the pill keeps its width,
             which would leave this control announced only as "Loading". An

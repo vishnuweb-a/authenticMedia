@@ -1,7 +1,7 @@
-import { safeEqual, type ApiRequest, type ApiResponse } from '../../_lib/http.js'
-import { testerCookie, uatAccessKey } from '../../_lib/isgpay-checkout.js'
-import { readForm, sendPage } from '../../_lib/isgpay-http.js'
-import { logEvent } from '../../_lib/log.js'
+import { safeEqual, type ApiRequest, type ApiResponse } from './http.js'
+import { testerCookie, uatAccessKey } from './isgpay-checkout.js'
+import { readForm, sendPage } from './isgpay-http.js'
+import { logEvent } from './log.js'
 
 /**
  * GET/POST /api/payments/isgpay/tester — one-time tester unlock for this browser.

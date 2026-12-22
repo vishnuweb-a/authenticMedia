@@ -8,6 +8,7 @@ import type { CartItem } from '@/types'
 export type CheckoutGateway =
   | { readonly kind: 'airpay'; readonly merchant: AirpayMerchantChoice }
   | { readonly kind: 'isgpay' }
+  | { readonly kind: 'indiplex' }
 
 /**
  * The checkout lifecycle rendered by the drawer footer.

@@ -12,6 +12,9 @@ export interface CheckoutMerchantChoiceProps {
    * drops the sandbox label and warning.
    */
   isgpayTestMode?: boolean
+  /** Server-decided; when false the Indiplex radio is not rendered at all. */
+  indiplexAvailable?: boolean
+  indiplexTestMode?: boolean
   disabled?: boolean
   onChange: (gateway: CheckoutGateway) => void
 }
@@ -61,27 +64,42 @@ const OPTIONS: ReadonlyArray<{
     label: 'Pay with ISGPay — Sandbox Test',
     note: 'Test gateway for authorised testers. No real money moves and no service is delivered.',
   },
+  {
+    key: 'indiplex',
+    gateway: { kind: 'indiplex' },
+    label: 'Pay by UPI (Indiplex) — Test',
+    note: 'Test mode. No real money moves and no service is delivered.',
+  },
 ]
 
 /** Shown only when the server reports live (production) ISGPay. */
 const ISGPAY_LIVE_LABEL = 'Pay with ISGPay'
+const INDIPLEX_LIVE_LABEL = 'Pay by UPI (Indiplex)'
 
 function keyOf(gateway: CheckoutGateway): string {
-  return gateway.kind === 'isgpay' ? 'isgpay' : String(gateway.merchant)
+  return gateway.kind === 'airpay' ? String(gateway.merchant) : gateway.kind
 }
 
 export function CheckoutMerchantChoice({
   value,
   isgpayAvailable = false,
   isgpayTestMode = true,
+  indiplexAvailable = false,
+  indiplexTestMode = true,
   disabled,
   onChange,
 }: CheckoutMerchantChoiceProps) {
   const groupName = useId()
   const selectedKey = keyOf(value)
-  const options = OPTIONS.filter((o) => isgpayAvailable || o.gateway.kind !== 'isgpay').map((o) =>
-    o.gateway.kind === 'isgpay' && !isgpayTestMode ? { ...o, label: ISGPAY_LIVE_LABEL, note: undefined } : o,
-  )
+  const options = OPTIONS.filter((o) => isgpayAvailable || o.gateway.kind !== 'isgpay')
+    .filter((o) => indiplexAvailable || o.gateway.kind !== 'indiplex')
+    .map((o) =>
+      o.gateway.kind === 'isgpay' && !isgpayTestMode
+        ? { ...o, label: ISGPAY_LIVE_LABEL, note: undefined }
+        : o.gateway.kind === 'indiplex' && !indiplexTestMode
+          ? { ...o, label: INDIPLEX_LIVE_LABEL, note: undefined }
+          : o,
+    )
 
   return (
     <fieldset disabled={disabled} className="min-w-0">

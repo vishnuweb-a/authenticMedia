@@ -2,6 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "git": { "deploymentEnabled": { "feat/indiplex-integration": false } },
+  "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" = \"feat/indiplex-integration\" ]",
   "rewrites": [
     { "source": "/api/payments/isgpay/uat", "destination": "/api/payments/isgpay/sandbox?tool=uat" },
     { "source": "/api/payments/isgpay/tester", "destination": "/api/payments/isgpay/sandbox?tool=tester" },

@@ -8,4 +8,4 @@ Type=oneshot
 DynamicUser=yes
 EnvironmentFile=/etc/caddy/relay.env
 # The token is piped to curl so it never appears in the process list.
-ExecStart=/bin/sh -c 'printf "header = \"Authorization: Bearer %%s\"\n" "$INDIPLEX_CRON_SECRET" | curl --config - --silent --show-error --fail --max-time 40 -X POST https://authenticmedia.fun/api/payments/indiplex/reconcile'
+ExecStart=/bin/sh -c 'printf "header = \\"Authorization: Bearer %%s\\"\\n" "$INDIPLEX_CRON_SECRET" | curl --config - --silent --show-error --fail --max-time 40 -X POST https://authenticmedia.fun/api/payments/indiplex/reconcile'

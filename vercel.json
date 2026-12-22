@@ -18,6 +18,7 @@
     "api/orders/status.ts": { "maxDuration": 10 },
     "api/payments/create.ts": { "maxDuration": 10 },
     "api/payments/reconcile.ts": { "maxDuration": 10 },
+    "api/payments/indiplex/*.ts": { "maxDuration": 30 },
     "api/callback/cpm/arp_frontiva/collection.ts": { "maxDuration": 10 }
   },
   "crons": [

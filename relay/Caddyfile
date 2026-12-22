@@ -1,0 +1,66 @@
+# Indiplex API relay and callback route. No state, no payment decisions.
+# Variables come from /etc/caddy/relay.env (see relay.env.example).
+{
+	admin off
+}
+
+{$INDIPLEX_RELAY_HOST} {
+	log {
+		output stderr
+		# Never headers: they carry the relay token.
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				resp_headers delete
+			}
+		}
+	}
+
+	# The RAW request URI must be one of these exactly: no traversal, encoding or
+	# query-string variant reaches Indiplex.
+	@allowed {
+		method POST
+		header Authorization "Bearer {$INDIPLEX_RELAY_TOKEN}"
+		expression {http.request.uri} in ['/api/v1/seller/regupiintent', '/api/v1/seller/upiintentstatus', '/api/v1/seller/fetchtransaction/byorderid', '/verification/ip']
+	}
+
+	handle @allowed {
+		request_body {
+			max_size 16KB
+		}
+		reverse_proxy {$INDIPLEX_UPSTREAM} {
+			header_up Host {upstream_hostport}
+			header_up Authorization "Basic {$INDIPLEX_BASIC_AUTH}"
+			header_up x-api-key "{$INDIPLEX_ACCESS_TOKEN}"
+			header_up Content-Type application/json
+			header_up -Cookie
+			header_up -X-Forwarded-For
+			header_up -X-Forwarded-Host
+			header_up -X-Forwarded-Proto
+			header_up -Via
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 6s
+			}
+		}
+	}
+
+	# Indiplex calls this one (p.22), so no bearer token: relay/callback.mjs
+	# verifies what it receives.
+	@callback {
+		method POST
+		expression {http.request.uri} == '/callback/indiplex'
+	}
+
+	handle @callback {
+		request_body {
+			max_size 16KB
+		}
+		reverse_proxy {$INDIPLEX_CALLBACK_UPSTREAM:127.0.0.1:8787}
+	}
+
+	handle {
+		respond 404
+	}
+}

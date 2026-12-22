@@ -1,0 +1,15 @@
+[Unit]
+Description=Indiplex callback receiver
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+EnvironmentFile=/etc/caddy/relay.env
+# It needs the access token (JWT key) and the cron secret, nothing else.
+UnsetEnvironment=INDIPLEX_BASIC_AUTH INDIPLEX_RELAY_TOKEN
+ExecStart=/usr/bin/node /opt/indiplex/callback.mjs
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

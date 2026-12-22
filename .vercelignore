@@ -12,3 +12,6 @@
 # changes nothing about the test suite.
 *.test.ts
 *.test.tsx
+
+# VPS relay configuration; runs on the VPS, never on Vercel.
+relay/

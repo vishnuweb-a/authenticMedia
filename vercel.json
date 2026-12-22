@@ -3,6 +3,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/api/payments/isgpay/uat", "destination": "/api/payments/isgpay/sandbox?tool=uat" },
+    { "source": "/api/payments/isgpay/tester", "destination": "/api/payments/isgpay/sandbox?tool=tester" },
     { "source": "/api/orders/:ref", "destination": "/api/orders/status?ref=:ref" },
     {
       "source": "/callback/cpm/arp_frontiva/collection",

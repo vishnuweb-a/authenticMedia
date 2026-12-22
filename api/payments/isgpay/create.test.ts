@@ -44,7 +44,7 @@ vi.mock('../../_lib/db.js', () => ({
 }))
 
 const handler = (await import('./create.js')).default
-const tester = (await import('./tester.js')).default
+const tester = (await import('../../_lib/isgpay-tester-page.js')).default
 const { testerCookie, TESTER_COOKIE } = await import('../../_lib/isgpay-checkout.js')
 
 installIsgpayEnv()

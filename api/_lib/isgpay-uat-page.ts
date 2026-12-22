@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
 
-import { getServiceClient } from '../../_lib/db.js'
-import { safeEqual, type ApiRequest, type ApiResponse } from '../../_lib/http.js'
-import { uatAccessKey as accessKey } from '../../_lib/isgpay-checkout.js'
-import { loadIsgpayConfig } from '../../_lib/isgpay-config.js'
-import { esc, readForm, sendPage } from '../../_lib/isgpay-http.js'
-import { buildSaleRequest, generateTxnRefNo, inrToPaise } from '../../_lib/isgpay.js'
-import { logEvent } from '../../_lib/log.js'
+import { getServiceClient } from './db.js'
+import { safeEqual, type ApiRequest, type ApiResponse } from './http.js'
+import { uatAccessKey as accessKey } from './isgpay-checkout.js'
+import { loadIsgpayConfig } from './isgpay-config.js'
+import { esc, readForm, sendPage } from './isgpay-http.js'
+import { buildSaleRequest, generateTxnRefNo, inrToPaise } from './isgpay.js'
+import { logEvent } from './log.js'
 
 /**
  * GET/POST /api/payments/isgpay/uat — isolated, access-controlled UAT checkout.

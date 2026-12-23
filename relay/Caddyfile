@@ -4,6 +4,24 @@
 	admin off
 }
 
+(indiplex_upstream) {
+	reverse_proxy {$INDIPLEX_UPSTREAM} {
+		header_up Host {upstream_hostport}
+		header_up Authorization "Basic {$INDIPLEX_BASIC_AUTH}"
+		header_up x-api-key "{$INDIPLEX_ACCESS_TOKEN}"
+		header_up Content-Type application/json
+		header_up -Cookie
+		header_up -X-Forwarded-For
+		header_up -X-Forwarded-Host
+		header_up -X-Forwarded-Proto
+		header_up -Via
+		transport http {
+			dial_timeout 3s
+			response_header_timeout 6s
+		}
+	}
+}
+
 {$INDIPLEX_RELAY_HOST} {
 	log {
 		output stderr
@@ -29,21 +47,23 @@
 		request_body {
 			max_size 16KB
 		}
-		reverse_proxy {$INDIPLEX_UPSTREAM} {
-			header_up Host {upstream_hostport}
-			header_up Authorization "Basic {$INDIPLEX_BASIC_AUTH}"
-			header_up x-api-key "{$INDIPLEX_ACCESS_TOKEN}"
-			header_up Content-Type application/json
-			header_up -Cookie
-			header_up -X-Forwarded-For
-			header_up -X-Forwarded-Host
-			header_up -X-Forwarded-Proto
-			header_up -Via
-			transport http {
-				dial_timeout 3s
-				response_header_timeout 6s
-			}
+		import indiplex_upstream
+	}
+
+	# Our own backends outside Vercel: separate token, fixed source IPs, seller paths only.
+	@client1 {
+		method POST
+		remote_ip 13.202.31.156/32 3.110.248.189/32
+		header Authorization "Bearer {$INDIPLEX_CLIENT1_TOKEN}"
+		expression {http.request.uri} in ['/clients/c1/api/v1/seller/regupiintent', '/clients/c1/api/v1/seller/upiintentstatus', '/clients/c1/api/v1/seller/fetchtransaction/byorderid']
+	}
+
+	handle @client1 {
+		uri strip_prefix /clients/c1
+		request_body {
+			max_size 16KB
 		}
+		import indiplex_upstream
 	}
 
 	# Indiplex calls this one (p.22), so no bearer token: relay/callback.mjs

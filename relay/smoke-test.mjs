@@ -17,6 +17,7 @@ const env = {
   INDIPLEX_BASIC_AUTH: 'bW9ja191c2VyOm1vY2tfcGFzcw==',
   INDIPLEX_ACCESS_TOKEN: 'mock_access_token_value',
   INDIPLEX_RELAY_TOKEN: 'mock_relay_token_0123456789abcdef0123456789',
+  INDIPLEX_CLIENT1_TOKEN: 'mock_client_token_0123456789abcdef012345678',
 }
 
 const valid = spawnSync(caddy, ['validate', '--config', config, '--adapter', 'caddyfile'], { env, encoding: 'utf8' })
@@ -102,6 +103,10 @@ try {
     [`${allowed[0]}?x=1`, {}],
     [`${allowed[0]}/`, {}],
     ['/', {}],
+    // Loopback is not an allowlisted source, so even the right token is refused.
+    [`/clients/c1${allowed[0]}`, { token: env.INDIPLEX_CLIENT1_TOKEN }],
+    [`/clients/c1${allowed[0]}`, {}],
+    [allowed[0], { token: env.INDIPLEX_CLIENT1_TOKEN }],
   ]
   for (const [path, options] of refused) assert.equal(await call(path, options), 404, `${path} ${JSON.stringify(options)}`)
   assert.equal(seen.length, 0, 'a refused request reached the upstream')

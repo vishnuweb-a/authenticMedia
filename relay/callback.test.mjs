@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { CALLBACK_PATH, createCallbackServer, verifyJwt } from './callback.mjs'
+import { CALLBACK_PATH, createCallbackServer, FORWARD_URL, verifyJwt } from './callback.mjs'
 
 const KEY = 'mock_access_token_0123456789abcd'
 const REF = 'IPX00000001AAAABBBBCCCCDDDD'
@@ -143,5 +143,119 @@ describe('callback server', () => {
     expect((await post('{}', CALLBACK_PATH, 'GET')).status).toBe(404)
     expect((await post(`${REF} ${'x'.repeat(17 * 1024)}`)).status).toBe(413)
     expect(app.calls).toEqual([])
+  })
+})
+
+describe('forwarding to KKChat', () => {
+  const forwards = []
+  let kkchat
+  const servers = []
+
+  async function start(options = {}) {
+    const server = createCallbackServer({
+      accessToken: KEY,
+      cronSecret: 'mock_cron',
+      appUrl: 'https://app.invalid',
+      forwardEnabled: true,
+      forwardTimeoutMs: 50,
+      fetchImpl: async (url, init) => {
+        if (url !== FORWARD_URL) return Response.json({ enabled: true })
+        forwards.push(init)
+        return kkchat(init)
+      },
+      ...options,
+    })
+    servers.push(server)
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    return (body, headers = { 'Content-Type': 'application/json' }) =>
+      fetch(`http://127.0.0.1:${server.address().port}${CALLBACK_PATH}`, { method: 'POST', headers, body })
+  }
+
+  const logged = () => console.log.mock.calls.map(([line]) => JSON.parse(line))
+  const forwardLog = () => vi.waitFor(() => {
+    const entry = logged().find((line) => line.event === 'indiplex.forward')
+    expect(entry).toBeDefined()
+    return entry
+  })
+  const signed = (claims) => JSON.stringify({ token: jwt(claims) })
+  const NOTIFICATION = signed({ orderId: REF, txnStatus: 'SUCCESS', payerVpa: 'someone@bank' })
+
+  beforeAll(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+  afterAll(() => {
+    servers.forEach((server) => server.close())
+    vi.restoreAllMocks()
+  })
+  beforeEach(() => {
+    forwards.length = 0
+    kkchat = async () => new Response('success')
+    console.log.mockClear()
+  })
+
+  it('posts the body byte for byte to the fixed URL, and logs no payment data', async () => {
+    const post = await start()
+    const body = ` ${NOTIFICATION}\n`
+    expect((await post(body, { 'Content-Type': 'application/json; charset=utf-8', Authorization: 'Bearer x' })).status).toBe(200)
+    expect(await forwardLog()).toMatchObject({ outcome: 'sent', status: 200 })
+    expect(FORWARD_URL).toBe('https://kkchat.in/callback/cpm/idpx/collection')
+    expect(forwards).toHaveLength(1)
+    expect(forwards[0]).toMatchObject({ method: 'POST', body, redirect: 'error' })
+    expect(forwards[0].headers).toEqual({ 'Content-Type': 'application/json; charset=utf-8' })
+    const lines = console.log.mock.calls.flat().join(' ')
+    for (const secret of ['someone@bank', REF, KEY, 'mock_cron', JSON.parse(NOTIFICATION).token]) {
+      expect(lines).not.toContain(secret)
+    }
+  })
+
+  it('forwards a merchant notification without our reference, keeping the 422', async () => {
+    const post = await start()
+    expect((await post(signed({ orderId: 'OTHER1' }))).status).toBe(422)
+    await forwardLog()
+    expect(forwards).toHaveLength(1)
+  })
+
+  it('is off unless enabled', async () => {
+    const post = await start({ forwardEnabled: undefined })
+    expect((await post(NOTIFICATION)).status).toBe(200)
+    expect(logged()).toContainEqual(expect.objectContaining({ forward: 'disabled' }))
+    expect(forwards).toEqual([])
+  })
+
+  it.each([
+    ['a registration OTP', signed({ OTP: 'OTP828347532845' }), 200],
+    ['an OTP under another spelling', signed({ data: { otp: '123456' } }), 422],
+    ['a credential field', signed({ list: [{ api_key: 'k' }] }), 422],
+    ['our access token as a value', signed({ note: KEY }), 422],
+    ['a forged token', JSON.stringify({ token: jwt({ orderId: REF }, { key: 'forged' }) }), 401],
+    ['an expired token', signed({ orderId: REF, exp: 1 }), 401],
+    ['an unsigned body', JSON.stringify({ orderId: REF, txnStatus: 'SUCCESS' }), 200],
+    ['unsigned fields beside the token', JSON.stringify({ token: jwt({ orderId: REF }), password: 'p' }), 200],
+    ['a duplicated token key', `{"token":"${jwt({ OTP: 'OTP1' })}","token":"${jwt({ orderId: REF })}"}`, 200],
+    ['a non-JSON body', `orderId=${REF}`, 200],
+  ])('never forwards %s', async (_name, body, status) => {
+    const post = await start()
+    expect((await post(body)).status).toBe(status)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(forwards).toEqual([])
+  })
+
+  it.each([
+    ['a refused connection', async () => { throw new TypeError('fetch failed') }, { outcome: 'failed', reason: 'network' }],
+    ['an error status', async () => new Response('no', { status: 503 }), { outcome: 'rejected', status: 503 }],
+    ['a hang', (init) => new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason))), { outcome: 'failed', reason: 'timeout' }],
+  ])('answers Indiplex as usual through %s', async (_name, behaviour, expected) => {
+    kkchat = behaviour
+    const post = await start()
+    expect((await post(NOTIFICATION)).status).toBe(200)
+    expect(await forwardLog()).toMatchObject(expected)
+  })
+
+  it('does not wait for KKChat and caps what is in flight', async () => {
+    kkchat = () => new Promise(() => {})
+    const post = await start()
+    for (let i = 0; i < 11; i += 1) expect((await post(signed({ n: i }))).status).toBe(422)
+    expect(forwards).toHaveLength(10)
+    expect(await forwardLog()).toEqual({ event: 'indiplex.forward', outcome: 'dropped' })
   })
 })

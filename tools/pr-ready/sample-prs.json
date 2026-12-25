@@ -1,0 +1,13 @@
+[
+  {"number": 9, "title": "feat(relay): forward notifications to chat", "url": "https://github.com/example/app/pull/9", "draft": false, "created_at": "2026-12-24T10:00:00Z", "author": "dev",
+   "reviews": [], "comments": [{"user": "review-bot[bot]", "bot": true, "body": "Insufficient balance to process this code review. Please add funds or upgrade your plan."}],
+   "checks": [{"name": "build", "status": "completed", "conclusion": "success"}]},
+  {"number": 8, "title": "feat(relay): IP-restricted route", "url": "https://github.com/example/app/pull/8", "draft": false, "created_at": "2026-12-18T10:00:00Z", "author": "dev",
+   "reviews": [], "comments": [], "checks": [{"name": "build", "status": "completed", "conclusion": "success"}]},
+  {"number": 7, "title": "fix: send the cron token", "url": "https://github.com/example/app/pull/7", "draft": false, "created_at": "2026-12-22T10:00:00Z", "author": "dev",
+   "reviews": [{"user": "maintainer", "bot": false, "state": "APPROVED", "body": "LGTM"}], "comments": [], "checks": [{"name": "build", "status": "completed", "conclusion": "success"}]},
+  {"number": 6, "title": "UPI payments behind flags", "url": "https://github.com/example/app/pull/6", "draft": false, "created_at": "2026-12-21T10:00:00Z", "author": "dev",
+   "reviews": [], "comments": [], "checks": [{"name": "test", "status": "completed", "conclusion": "failure"}]},
+  {"number": 5, "title": "wip: docs", "url": "https://github.com/example/app/pull/5", "draft": true, "created_at": "2026-12-20T10:00:00Z", "author": "dev",
+   "reviews": [], "comments": [], "checks": []}
+]

@@ -203,7 +203,8 @@ describe('forwarding to KKChat', () => {
     expect(forwards[0]).toMatchObject({ method: 'POST', body, redirect: 'error' })
     expect(forwards[0].headers).toEqual({ 'Content-Type': 'application/json; charset=utf-8' })
     const lines = console.log.mock.calls.flat().join(' ')
-    for (const secret of ['someone@bank', REF, KEY, 'mock_cron', JSON.parse(NOTIFICATION).token]) {
+    expect(lines).toContain(`"orderRefs":["${REF}"]`)
+    for (const secret of ['someone@bank', KEY, 'mock_cron', JSON.parse(NOTIFICATION).token]) {
       expect(lines).not.toContain(secret)
     }
   })
@@ -256,6 +257,100 @@ describe('forwarding to KKChat', () => {
     const post = await start()
     for (let i = 0; i < 11; i += 1) expect((await post(signed({ n: i }))).status).toBe(422)
     expect(forwards).toHaveLength(10)
-    expect(await forwardLog()).toEqual({ event: 'indiplex.forward', outcome: 'dropped' })
+    expect(await forwardLog()).toMatchObject({ event: 'indiplex.forward', outcome: 'dropped' })
+  })
+})
+
+describe('diagnostic logging', () => {
+  let server
+  let origin
+
+  beforeAll(async () => {
+    server = createCallbackServer({
+      accessToken: KEY,
+      cronSecret: 'mock_cron',
+      appUrl: 'https://app.invalid',
+      forwardEnabled: true,
+      fetchImpl: async (url) => (url === FORWARD_URL ? new Response('ok') : Response.json({ enabled: true })),
+    })
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    origin = `http://127.0.0.1:${server.address().port}`
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+  afterAll(() => {
+    server.close()
+    vi.restoreAllMocks()
+  })
+  beforeEach(() => console.log.mockClear())
+
+  const post = (body, { path = CALLBACK_PATH, type = 'application/json' } = {}) =>
+    fetch(`${origin}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': type, Authorization: 'Bearer caller_credential' },
+      body,
+    })
+  const lines = () => console.log.mock.calls.map(([line]) => JSON.parse(line))
+  const line = (event) => lines().find((entry) => entry.event === event)
+  const request = () => line('indiplex.callback.request')
+
+  it('correlates one notification from request to KKChat reply', async () => {
+    const body = JSON.stringify({ token: jwt({ orderId: REF, payerVpa: 'someone@bank', mobile: '9999999999' }) })
+    expect((await post(body, { type: 'Application/JSON; charset=utf-8' })).status).toBe(200)
+    await vi.waitFor(() => expect(line('indiplex.forward')).toBeDefined())
+    expect(request()).toMatchObject({
+      method: 'POST',
+      path: CALLBACK_PATH,
+      contentType: 'application/json',
+      bytes: Buffer.byteLength(body),
+      json: true,
+      jwt: 'valid',
+      orderRefs: [REF],
+      forward: 'attempted',
+      status: 200,
+    })
+    const { id, at } = request()
+    expect(Date.parse(at)).not.toBeNaN()
+    expect(line('indiplex.callback.notification').id).toBe(id)
+    expect(line('indiplex.forward')).toMatchObject({ id, orderRefs: [REF], outcome: 'sent', status: 200 })
+    expect(line('indiplex.forward').ms).toBeGreaterThanOrEqual(0)
+    const logged = console.log.mock.calls.flat().join(' ')
+    for (const secret of ['someone@bank', '9999999999', 'caller_credential', KEY, JSON.parse(body).token]) {
+      expect(logged).not.toContain(secret)
+    }
+  })
+
+  it.each([
+    ['invalid_format', 'not-a-jwt'],
+    ['invalid_format', jwt({ orderId: REF }, { alg: 'HS512' })],
+    ['invalid_format', jwt({ exp: 'soon' })],
+    ['signature_mismatch', jwt({ orderId: REF }, { key: 'forged' })],
+    ['expired', jwt({ orderId: REF, exp: 1 })],
+  ])('names a rejection as %s', async (reason, token) => {
+    expect((await post(JSON.stringify({ token }))).status).toBe(401)
+    expect(line('indiplex.callback.bad_token')).toMatchObject({ reason, id: request().id })
+    expect(request()).toMatchObject({ jwt: 'invalid', reason, status: 401, forward: 'not_applicable' })
+    expect(console.log.mock.calls.flat().join(' ')).not.toContain(token)
+  })
+
+  it('never logs a registration OTP', async () => {
+    expect((await post(JSON.stringify({ token: jwt({ OTP: 'OTP828347532845' }) }))).status).toBe(200)
+    expect(request()).toMatchObject({ jwt: 'valid', forward: 'not_applicable', status: 200 })
+    expect(console.log.mock.calls.flat().join(' ')).not.toContain('OTP828347532845')
+  })
+
+  it('records unparseable, oversized and misrouted requests', async () => {
+    expect((await post('a=1', { type: 'text/plain' })).status).toBe(422)
+    expect(request()).toMatchObject({ contentType: 'text/plain', bytes: 3, json: false, jwt: 'none', status: 422 })
+    console.log.mockClear()
+    expect((await post('x'.repeat(17 * 1024), { type: 'no slash here' })).status).toBe(413)
+    expect(request()).toMatchObject({ contentType: 'other', bytes: 17 * 1024, json: null, status: 413 })
+    console.log.mockClear()
+    expect((await post('{}', { path: `${CALLBACK_PATH}?token=abc` })).status).toBe(404)
+    expect(request()).toMatchObject({ path: 'other', status: 404 })
+  })
+
+  it('accepts a reference that is not ours exactly as before', async () => {
+    expect((await post(JSON.stringify({ token: jwt({ orderId: 'CLIENT-42/a b' }) }))).status).toBe(422)
+    expect(request()).toMatchObject({ orderRefs: [], forward: 'attempted', status: 422 })
   })
 })

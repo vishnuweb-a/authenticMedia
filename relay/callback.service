@@ -6,8 +6,9 @@ Wants=network-online.target
 [Service]
 DynamicUser=yes
 EnvironmentFile=/etc/caddy/relay.env
-# It needs the access token (JWT key) and the cron secret, nothing else.
-UnsetEnvironment=INDIPLEX_BASIC_AUTH INDIPLEX_RELAY_TOKEN
+# Needs the access token (JWT key), the cron secret and the relay token (status
+# queries for forwarding). The Basic credential stays with Caddy.
+UnsetEnvironment=INDIPLEX_BASIC_AUTH
 ExecStart=/usr/bin/node /opt/indiplex/callback.mjs
 Restart=always
 

@@ -36,6 +36,8 @@ const upstream = createServer((req, res) => {
 await new Promise((resolve) => upstream.listen(18081, '127.0.0.1', resolve))
 
 const callback = createCallbackServer({ accessToken: env.INDIPLEX_ACCESS_TOKEN, cronSecret: 'mock', appUrl: 'http://127.0.0.1:18081' })
+const sources = []
+callback.prependListener('request', (req) => sources.push(req.headers['x-forwarded-for']))
 await new Promise((resolve) => callback.listen(8787, '127.0.0.1', resolve))
 
 const relay = spawn(caddy, ['run', '--config', config, '--adapter', 'caddyfile'], { env })
@@ -120,6 +122,11 @@ try {
   }
   assert.equal(seen.length, 0, 'a callback request reached Indiplex')
   console.log('PASS callback route reaches only the callback service')
+
+  // The callback service trusts this header for unsigned notifications.
+  await call('/callback/indiplex', { token: null, headers: { 'X-Forwarded-For': '13.202.47.244' } })
+  assert.equal(sources.at(-1), '127.0.0.1')
+  console.log('PASS a caller cannot choose its source address')
 
   assert.notEqual(await call(allowed[0], { body: 'x'.repeat(20 * 1024) }), 200)
   console.log('PASS oversized body is refused')

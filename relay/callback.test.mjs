@@ -1,7 +1,8 @@
 import { createHmac } from 'node:crypto'
+import { createServer } from 'node:http'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { CALLBACK_PATH, createCallbackServer, FORWARD_URL, verifyJwt } from './callback.mjs'
+import { CALLBACK_PATH, createCallbackServer, FORWARD_URL, STATUS_URL, UNSIGNED_SOURCE_IP, verifyJwt } from './callback.mjs'
 
 const KEY = 'mock_access_token_0123456789abcd'
 const REF = 'IPX00000001AAAABBBBCCCCDDDD'
@@ -193,15 +194,16 @@ describe('forwarding to KKChat', () => {
     console.log.mockClear()
   })
 
-  it('posts the body byte for byte to the fixed URL, and logs no payment data', async () => {
+  it('posts the verified claims as JSON to the fixed URL, and logs no payment data', async () => {
     const post = await start()
     const body = ` ${NOTIFICATION}\n`
+    const claims = JSON.stringify({ orderId: REF, txnStatus: 'SUCCESS', payerVpa: 'someone@bank' })
     expect((await post(body, { 'Content-Type': 'application/json; charset=utf-8', Authorization: 'Bearer x' })).status).toBe(200)
     expect(await forwardLog()).toMatchObject({ outcome: 'sent', status: 200 })
     expect(FORWARD_URL).toBe('https://kkchat.in/callback/cpm/idpx/collection')
     expect(forwards).toHaveLength(1)
-    expect(forwards[0]).toMatchObject({ method: 'POST', body, redirect: 'error' })
-    expect(forwards[0].headers).toEqual({ 'Content-Type': 'application/json; charset=utf-8' })
+    expect(forwards[0]).toMatchObject({ method: 'POST', body: claims, redirect: 'error' })
+    expect(forwards[0].headers).toEqual({ 'Content-Type': 'application/json' })
     const lines = console.log.mock.calls.flat().join(' ')
     expect(lines).toContain(`"orderRefs":["${REF}"]`)
     for (const secret of ['someone@bank', KEY, 'mock_cron', JSON.parse(NOTIFICATION).token]) {
@@ -352,5 +354,268 @@ describe('diagnostic logging', () => {
   it('accepts a reference that is not ours exactly as before', async () => {
     expect((await post(JSON.stringify({ token: jwt({ orderId: 'CLIENT-42/a b' }) }))).status).toBe(422)
     expect(request()).toMatchObject({ orderRefs: [], forward: 'attempted', status: 422 })
+  })
+})
+
+// Mock status API and mock KKChat on real sockets. The nesting inside
+// transaction_data is NOT confirmed by Indiplex: it uses the PDF's field names.
+describe('unsigned JSON notifications', () => {
+  const RELAY_TOKEN = 'mock_relay_token_0123456789abcdef0123456789'
+  const EXTERNAL = 'KK-ORDER-0001'
+  const APP = 'https://app.invalid'
+  const queries = []
+  const received = []
+  const reconciled = []
+  let statusReply
+  let kkchatReply
+  let mockOrigin
+  let mock
+  const servers = []
+
+  const paid = (orderId, over = {}) => ({
+    status: 'success',
+    data: {
+      status: 'SUCCESS',
+      responseCode: '00',
+      txnStatus: 'SUCCESS',
+      orderId,
+      amount: '1.00',
+      sellerIdentifier: 'SINDIMOCK0001',
+      npciTxnId: 'MOCKNPCI0001',
+      rrn: '000000000001',
+      ...over,
+    },
+  })
+  const notice = (data = {}, top = {}) =>
+    JSON.stringify({
+      callback_type: 'MOCK_TYPE',
+      transaction_data: {
+        orderId: REF,
+        sellerIdentifier: 'SINDIMOCK0001',
+        amount: '1.00',
+        txnStatus: 'SUCCESS',
+        npciTxnId: 'MOCKNPCI0001',
+        rrn: '000000000001',
+        payerVpa: 'someone@bank',
+        ...data,
+      },
+      timestamp: '2026-12-28T10:07:36',
+      request_id: 'REQ-MOCK-1',
+      ...top,
+    })
+
+  async function start(options = {}) {
+    const server = createCallbackServer({
+      accessToken: KEY,
+      cronSecret: 'mock_cron',
+      appUrl: APP,
+      relayToken: RELAY_TOKEN,
+      forwardEnabled: true,
+      forwardTimeoutMs: 100,
+      fetchImpl: (url, init) => {
+        if (url === FORWARD_URL) return fetch(`${mockOrigin}/kkchat`, init)
+        if (url === STATUS_URL) return fetch(`${mockOrigin}/status`, init)
+        reconciled.push(url)
+        return Promise.resolve(Response.json({ enabled: true }))
+      },
+      ...options,
+    })
+    servers.push(server)
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    return (body, headers = { 'X-Forwarded-For': UNSIGNED_SOURCE_IP }) =>
+      fetch(`http://127.0.0.1:${server.address().port}${CALLBACK_PATH}`, { method: 'POST', body, headers })
+  }
+
+  const logged = () => console.log.mock.calls.map(([line]) => JSON.parse(line))
+  const event = (name) => logged().find((line) => line.event === name)
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 60))
+
+  beforeAll(async () => {
+    mock = createServer((req, res) => {
+      let body = ''
+      req.on('data', (chunk) => (body += chunk))
+      req.on('end', () => {
+        if (req.url === '/status') {
+          queries.push({ headers: req.headers, body: JSON.parse(body) })
+          const [code, json] = statusReply(JSON.parse(body).orderId)
+          return res.writeHead(code).end(JSON.stringify(json))
+        }
+        received.push({ headers: req.headers, body })
+        if (kkchatReply !== 'hang') res.writeHead(kkchatReply).end('ok')
+      })
+    })
+    await new Promise((resolve) => mock.listen(0, '127.0.0.1', resolve))
+    mockOrigin = `http://127.0.0.1:${mock.address().port}`
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+  afterAll(() => {
+    servers.forEach((server) => server.close())
+    mock.closeAllConnections()
+    mock.close()
+    vi.restoreAllMocks()
+  })
+  beforeEach(() => {
+    queries.length = 0
+    received.length = 0
+    reconciled.length = 0
+    statusReply = (orderId) => [200, paid(orderId)]
+    kkchatReply = 200
+    console.log.mockClear()
+  })
+
+  it.each([
+    ['an object', notice()],
+    ['a JSON string', notice({}, { transaction_data: JSON.stringify({ orderId: REF, amount: 1 }) })],
+  ])('verifies and forwards transaction_data as %s, unchanged', async (_name, body) => {
+    const post = await start()
+    expect((await post(body)).status).toBe(200)
+    await settle()
+    expect(queries).toHaveLength(1)
+    expect(queries[0].body).toEqual({ orderId: REF })
+    expect(queries[0].headers.authorization).toBe(`Bearer ${RELAY_TOKEN}`)
+    expect(received).toHaveLength(1)
+    expect(received[0].body).toBe(body)
+    expect(() => JSON.parse(received[0].body)).not.toThrow()
+    expect(received[0].headers['content-type']).toBe('application/json')
+    // The Authentic Media settlement trigger is as before.
+    expect(reconciled).toEqual([`${APP}/api/payments/indiplex/reconcile?ref=${REF}`])
+    expect(event('indiplex.forward.verify')).toMatchObject({ result: 'verified', requestId: 'REQ-MOCK-1', orderRefs: [REF] })
+    expect(event('indiplex.forward')).toMatchObject({ outcome: 'sent', status: 200 })
+    expect(event('indiplex.callback.request')).toMatchObject({ format: 'json', forward: 'attempted', status: 200 })
+    const lines = console.log.mock.calls.flat().join(' ')
+    for (const secret of ['someone@bank', 'MOCKNPCI0001', RELAY_TOKEN, KEY]) expect(lines).not.toContain(secret)
+  })
+
+  it.each([
+    ['no source address', {}],
+    ['another address', { 'X-Forwarded-For': '203.0.113.9' }],
+    ['a chain ending elsewhere', { 'X-Forwarded-For': `${UNSIGNED_SOURCE_IP}, 203.0.113.9` }],
+    ['a chain starting elsewhere', { 'X-Forwarded-For': `203.0.113.9, ${UNSIGNED_SOURCE_IP}` }],
+  ])('forwards nothing unsigned from %s, and still triggers settlement', async (_name, headers) => {
+    expect(UNSIGNED_SOURCE_IP).toBe('13.202.47.244')
+    const post = await start()
+    expect((await post(notice(), headers)).status).toBe(200)
+    await settle()
+    expect(queries).toEqual([])
+    expect(received).toEqual([])
+    expect(reconciled).toHaveLength(1)
+    expect(event('indiplex.callback.request')).toMatchObject({ forward: 'unknown_source' })
+  })
+
+  it('forwards an authorized external order that our app knows nothing about', async () => {
+    const post = await start()
+    const body = notice({ orderId: undefined, merchant_request_id: EXTERNAL })
+    expect((await post(body)).status).toBe(200)
+    await settle()
+    expect(received.map((r) => r.body)).toEqual([body])
+    expect(reconciled).toEqual([])
+    expect(event('indiplex.callback.request')).toMatchObject({ orderRefs: [EXTERNAL] })
+  })
+
+  it('forwards one transaction once, whether repeated, concurrent or also signed', async () => {
+    const post = await start()
+    await Promise.all([post(notice()), post(notice())])
+    await settle()
+    expect((await post(notice({}, { request_id: 'REQ-MOCK-2' }))).status).toBe(200)
+    await post(JSON.stringify({ token: jwt({ orderId: REF, txnStatus: 'SUCCESS' }) }))
+    await settle()
+    expect(received).toHaveLength(1)
+    expect(queries).toHaveLength(1)
+  })
+
+  it('forwards a signed payload exactly as signed', async () => {
+    const post = await start()
+    // A number JSON.parse cannot hold, to prove nothing is re-serialised.
+    const text = '{"orderId":"KK-BIG","reference":12345678901234567890}'
+    const data = `${b64({ alg: 'HS256' })}.${Buffer.from(text).toString('base64url')}`
+    await post(JSON.stringify({ token: `${data}.${createHmac('sha256', KEY).update(data).digest('base64url')}` }))
+    await settle()
+    expect(received.map((r) => r.body)).toEqual([text])
+  })
+
+  it.each([
+    ['another amount', notice({ amount: '100.00' }), 'amount_mismatch'],
+    ['a second, different amount', notice({ split: { amount: '9.00' } }), 'amount_mismatch'],
+    ['no amount', notice({ amount: undefined }), 'amount_missing'],
+    ['another seller', notice({ sellerIdentifier: 'SINDIOTHER' }), 'seller_mismatch'],
+    ['another bank reference', notice({ rrn: '999999999999' }), 'bank_reference_mismatch'],
+    ['another stated status', notice({ txnStatus: 'FAILED' }), 'status_mismatch'],
+    ['no order reference', notice({ orderId: undefined }), 'no_order_reference'],
+    ['two order references', notice({ merchant_request_id: EXTERNAL }), 'ambiguous_reference'],
+  ])('rejects %s', async (_name, body, result) => {
+    const post = await start()
+    await post(body)
+    await settle()
+    expect(received).toEqual([])
+    expect(event('indiplex.forward.verify')).toMatchObject({ result })
+    expect(event('indiplex.callback.request')).toMatchObject({ forward: 'rejected', reason: result })
+  })
+
+  it.each([
+    ['a pending payment', [200, paid(EXTERNAL, { txnStatus: 'PENDING' })], 'not_success'],
+    ['an order Indiplex does not know', [200, paid(EXTERNAL, { status: 'ERROR', responseCode: '01' })], 'status_unavailable'],
+    ['a status API error', [500, {}], 'status_unavailable'],
+    ['an unreadable status reply', [200, 'nonsense'], 'status_unavailable'],
+    ['a reply for another order', [200, paid('SOMEONE-ELSE')], 'order_mismatch'],
+  ])('does not forward on %s', async (_name, reply, result) => {
+    statusReply = () => reply
+    const post = await start()
+    const res = await post(notice({ orderId: EXTERNAL }))
+    expect(res.status).toBe(result === 'order_mismatch' ? 422 : 502)
+    await settle()
+    expect(received).toEqual([])
+    expect(event('indiplex.forward.verify')).toMatchObject({ result })
+  })
+
+  it.each([
+    ['invalid JSON', `{"callback_type": "MOCK_TYPE", "transaction_data": "${REF}"`],
+    ['an OTP challenge', notice({ OTP: 'OTP828347532845' })],
+    ['an OTP inside an encoded string', notice({}, { transaction_data: JSON.stringify({ orderId: REF, otp: '1' }) })],
+    ['a credential', notice({ api_key: 'k' })],
+    ['our relay token', notice({ note: RELAY_TOKEN })],
+    ['a missing top-level field', notice({}, { request_id: undefined })],
+    ['a duplicate key', notice().replace('"amount":"1.00"', '"amount":"999.00","amount":"1.00"')],
+    ['a duplicate key inside an encoded string', notice({}, { transaction_data: `{"orderId":"${REF}","amount":"9","amount":"1"}` })],
+  ])('never queries or forwards %s', async (_name, body) => {
+    const post = await start()
+    await post(body)
+    await settle()
+    expect(queries).toEqual([])
+    expect(received).toEqual([])
+  })
+
+  it.each([
+    ['an HTTP failure', 503, { outcome: 'rejected', status: 503 }],
+    ['a timeout', 'hang', { outcome: 'failed', reason: 'timeout' }],
+  ])('logs %s from KKChat and lets a redelivery retry', async (_name, behaviour, expected) => {
+    kkchatReply = behaviour
+    const post = await start()
+    expect((await post(notice())).status).toBe(200)
+    await vi.waitFor(() => expect(event('indiplex.forward')).toMatchObject(expected))
+    kkchatReply = 200
+    await post(notice())
+    await settle()
+    expect(received).toHaveLength(2)
+  })
+
+  it('stops repeated status queries for one order', async () => {
+    statusReply = () => [500, {}]
+    const post = await start()
+    const codes = []
+    for (let i = 0; i < 8; i += 1) codes.push((await post(notice({ orderId: EXTERNAL }))).status)
+    expect(queries).toHaveLength(6)
+    expect(codes.slice(6)).toEqual([429, 429])
+  })
+
+  it.each([
+    ['disabled', { forwardEnabled: false }],
+    ['without a relay token', { relayToken: undefined }],
+  ])('queries and forwards nothing when %s', async (_name, options) => {
+    const post = await start(options)
+    await post(notice())
+    await settle()
+    expect(queries).toEqual([])
+    expect(received).toEqual([])
+    expect(reconciled).toHaveLength(1)
   })
 })

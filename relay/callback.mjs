@@ -10,7 +10,7 @@
 // Notification: the PDF documents NO payload, so no field of it is read or
 // trusted. If one of our own order references appears anywhere in it, the app is
 // asked to verify that order against the status API.
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
 
@@ -44,24 +44,38 @@ const parseJson = (text) => {
 const fieldNames = (value) =>
   Object.keys(value ?? {}).filter((key) => /^[A-Za-z0-9_-]{1,40}$/.test(key)).slice(0, 30).join(',')
 
-const log = (event, meta = {}) => console.log(JSON.stringify({ event, ...meta }))
+const log = (event, meta = {}) => console.log(JSON.stringify({ event, at: new Date().toISOString(), ...meta }))
+
+// The header is the caller's text: log a plain media type or nothing of it.
+const mediaType = (header) => {
+  const type = header?.split(';')[0].trim().toLowerCase()
+  if (!type) return 'none'
+  return /^[a-z0-9.+-]{1,30}\/[a-z0-9.+-]{1,60}$/.test(type) ? type : 'other'
+}
+
+/** verifyJwt's checks, naming the one that failed. The reason is only ever logged. */
+function checkJwt(token, key, now = Date.now()) {
+  const parts = token.split('.')
+  if (parts.length !== 3) return { reason: 'invalid_format' }
+  const [head, body, signature] = parts
+  const expected = createHmac('sha256', key).update(`${head}.${body}`).digest()
+  const given = Buffer.from(signature, 'base64url')
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return { reason: 'signature_mismatch' }
+  if (parseJson(Buffer.from(head, 'base64url').toString('utf8'))?.alg !== 'HS256') return { reason: 'invalid_format' }
+  const payload = parseJson(Buffer.from(body, 'base64url').toString('utf8'))
+  if (payload === null) return { reason: 'invalid_format' }
+  if (payload.exp !== undefined && !(typeof payload.exp === 'number' && payload.exp * 1000 > now)) {
+    return { reason: typeof payload.exp === 'number' ? 'expired' : 'invalid_format' }
+  }
+  return { payload }
+}
 
 /**
  * HS256 only (the algorithm in the p.23 sample header); `exp` is enforced when
  * present. The key is the access_token string as UTF-8. Returns the payload or null.
  */
-export function verifyJwt(token, key, now = Date.now()) {
-  const parts = token.split('.')
-  if (parts.length !== 3) return null
-  const [head, body, signature] = parts
-  const expected = createHmac('sha256', key).update(`${head}.${body}`).digest()
-  const given = Buffer.from(signature, 'base64url')
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null
-  if (parseJson(Buffer.from(head, 'base64url').toString('utf8'))?.alg !== 'HS256') return null
-  const payload = parseJson(Buffer.from(body, 'base64url').toString('utf8'))
-  if (payload === null) return null
-  if (payload.exp !== undefined && !(typeof payload.exp === 'number' && payload.exp * 1000 > now)) return null
-  return payload
+export function verifyJwt(token, key, now) {
+  return checkJwt(token, key, now).payload ?? null
 }
 
 /** Why this notification must not leave the server, or null if it may. */
@@ -83,7 +97,7 @@ async function readBody(req) {
     size += chunk.length
     if (size <= MAX_BODY) chunks.push(chunk)
   }
-  return size > MAX_BODY ? null : Buffer.concat(chunks).toString('utf8')
+  return { size, raw: size > MAX_BODY ? null : Buffer.concat(chunks).toString('utf8') }
 }
 
 export function createCallbackServer({
@@ -99,11 +113,11 @@ export function createCallbackServer({
   // shortcut: one attempt, no queue; a notification KKChat misses is gone. Add a
   // durable outbox if KKChat cannot recover by querying the status itself.
   /** Never rejects. Logs the outcome only: no body, no response. */
-  async function forward(raw, contentType = 'application/json') {
-    if (forwarding >= MAX_FORWARDS_IN_FLIGHT) return log('indiplex.forward', { outcome: 'dropped' })
+  async function forward(raw, contentType = 'application/json', trace) {
+    if (forwarding >= MAX_FORWARDS_IN_FLIGHT) return log('indiplex.forward', { ...trace, outcome: 'dropped' })
     forwarding += 1
     const started = Date.now()
-    const done = (outcome, meta) => log('indiplex.forward', { outcome, ...meta, ms: Date.now() - started })
+    const done = (outcome, meta) => log('indiplex.forward', { ...trace, outcome, ...meta, ms: Date.now() - started })
     try {
       const response = await fetchImpl(FORWARD_URL, {
         method: 'POST',
@@ -159,27 +173,34 @@ export function createCallbackServer({
     return check
   }
 
-  async function handle(req, res) {
+  /** `seen` collects what the one summary line per request reports. Nothing reads it back. */
+  async function handle(req, res, seen) {
     const reply = (code, body) => {
+      log('indiplex.callback.request', { ...seen, status: code })
       res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       res.end(body === undefined ? '' : JSON.stringify(body))
     }
     if (req.method !== 'POST' || req.url !== CALLBACK_PATH) return reply(404)
-    const raw = await readBody(req)
+    const { size, raw } = await readBody(req)
+    seen.bytes = size
     if (raw === null) return reply(413)
 
     const body = parseJson(raw)
+    seen.json = body !== null
     let searched = raw
     let payload = null
     if (typeof body?.token === 'string') {
-      payload = verifyJwt(body.token, accessToken)
+      const checked = checkJwt(body.token, accessToken)
+      payload = checked.payload ?? null
+      seen.jwt = payload === null ? 'invalid' : 'valid'
       if (payload === null) {
-        log('indiplex.callback.bad_token')
+        seen.reason = checked.reason
+        log('indiplex.callback.bad_token', { id: seen.id, reason: checked.reason })
         return reply(401)
       }
       // p.24: echo the OTP, not re-encoded.
       if (typeof payload.OTP === 'string' && payload.OTP !== '') {
-        log('indiplex.callback.verification')
+        log('indiplex.callback.verification', { id: seen.id })
         return reply(200, { status: true, message: 'success', OTP: payload.OTP })
       }
       searched = `${raw} ${JSON.stringify(payload)}`
@@ -187,15 +208,20 @@ export function createCallbackServer({
 
     const refs = [...new Set(searched.match(REF_RE))].slice(0, MAX_REFS)
     const blocker = forwardBlocker(raw, payload, [accessToken, cronSecret])
+    seen.orderRefs = refs
+    seen.forward = blocker ?? (forwardEnabled ? 'attempted' : 'disabled')
     log('indiplex.callback.notification', {
+      id: seen.id,
       fields: fieldNames(body),
       signedFields: fieldNames(payload),
       json: body !== null,
       refs: refs.length,
-      forward: blocker ?? (forwardEnabled ? 'attempted' : 'disabled'),
+      forward: seen.forward,
     })
     // Not awaited: KKChat never delays or changes the answer to Indiplex.
-    if (forwardEnabled && blocker === null) void forward(raw, req.headers['content-type'])
+    if (forwardEnabled && blocker === null) {
+      void forward(raw, req.headers['content-type'], { id: seen.id, orderRefs: refs })
+    }
     // Indiplex's acknowledgement rule is undocumented: never 200 what we did not check.
     if (refs.length === 0) return reply(422)
     const checked = await Promise.all(refs.map(checkOnce))
@@ -204,8 +230,19 @@ export function createCallbackServer({
   }
 
   return createServer((req, res) => {
-    handle(req, res).catch(() => {
-      log('indiplex.callback.error')
+    const seen = {
+      id: randomUUID().slice(0, 8),
+      method: req.method,
+      path: req.url === CALLBACK_PATH ? CALLBACK_PATH : 'other',
+      contentType: mediaType(req.headers['content-type']),
+      bytes: null,
+      json: null,
+      jwt: 'none',
+      orderRefs: [],
+      forward: 'not_applicable',
+    }
+    handle(req, res, seen).catch(() => {
+      log('indiplex.callback.error', { ...seen, status: 500 })
       if (!res.headersSent) res.writeHead(500)
       res.end()
     })

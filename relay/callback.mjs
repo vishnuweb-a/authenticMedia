@@ -5,13 +5,12 @@
 // Forwarding to KKChat is OFF unless INDIPLEX_FORWARD_ENABLED=true.
 //
 // Registration: verify the JWT, answer with its OTP.
-// Signed notification: the verified payload is forwarded as JSON.
-// Unsigned notification: the PDF documents NO payload. Nothing in it is trusted:
-// it is forwarded, unchanged, only if it comes from Indiplex's address and only
-// after our own status query agrees with it.
+// Notification: only a prompt to ask. Signed (JWT), or unsigned from Indiplex's
+// address. Nothing in it is forwarded: KKChat gets a flat JSON object built from
+// our own status query, and only if the notification agrees with that reply.
 // Separately, if one of our order references appears anywhere, the app is asked
 // to verify that order (unchanged; it decides settlement, not this file).
-import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
 
@@ -28,18 +27,26 @@ const REF_RE = /(?<![0-9A-Za-z])IPX[0-9A-Z]{8}[0-9A-F]{16}(?![0-9A-Za-z])/g
 // Fixed on purpose: no setting can redirect payer data elsewhere.
 export const FORWARD_URL = 'https://kkchat.in/callback/cpm/idpx/collection'
 const MAX_FORWARDS_IN_FLIGHT = 10
+// Exactly what KKChat asked for, in its order. Names are the status reply's (p.13-15).
+const FORWARD_FIELDS = [
+  'orderId', 'amount', 'txnStatus', 'responseCode', 'rrn', 'npciTxnId',
+  'yppReferenceNumber', 'sellerIdentifier', 'transactionTimestamp',
+]
 // api1.indiplex.co.in. Caddy overwrites any X-Forwarded-For a caller sends.
 // shortcut: one fixed sender, an interim safeguard. If Indiplex moves, unsigned forwarding stops (settlement does not).
 export const UNSIGNED_SOURCE_IP = '13.202.47.244'
 // Our own relay (Caddy adds Basic auth and x-api-key). Fixed: the relay token goes nowhere else.
 export const STATUS_URL = 'https://indiplex-relay.authenticmedia.fun/api/v1/seller/upiintentstatus'
 const MAX_REMEMBERED = 10_000
+const MAX_REPLY_READ = 2_048
+const MAX_REPLY_LOGGED = 500
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/
 const REQUEST_ID_RE = /^[A-Za-z0-9_.:-]{1,64}$/
 // The top-level fields of the notification Indiplex was observed to send.
 const NOTIFICATION_KEYS = ['callback_type', 'transaction_data', 'timestamp', 'request_id']
+const ORDER_KEYS = ['orderId', 'merchantRequestId', 'merchant_request_id']
 // Verification results worth a redelivery; the rest will not change.
-const RETRYABLE = new Set(['status_unavailable', 'not_success', 'not_configured'])
+const RETRYABLE = new Set(['status_unavailable', 'status_incomplete', 'not_success', 'not_configured'])
 // Exactly {"token":"..."}: nothing unsigned (or a duplicate key) can ride along.
 const TOKEN_ONLY_RE = /^\s*\{\s*"token"\s*:\s*"[A-Za-z0-9_.=-]+"\s*\}\s*$/
 const SENSITIVE_KEY_RE = /otp|passw|secret|token|credential|authori[sz]|api[-_]?key/i
@@ -101,26 +108,52 @@ const toPaise = (value) => {
   return paise > 0 ? paise : null
 }
 
-/** Why the notification disagrees with the status reply, or null. Names are the PDF's (p.13-15, p.21). */
-function disagreement(pairs, ref, data) {
+/** What KKChat receives, and which of its fields the status reply did not state. */
+function toTransaction(data) {
+  const transaction = Object.fromEntries(FORWARD_FIELDS.map((name) => [name, data[name]]))
+  const paise = toPaise(data.amount)
+  transaction.amount = paise === null ? undefined : (paise / 100).toFixed(2)
+  const missing = FORWARD_FIELDS.filter((name) => typeof transaction[name] !== 'string' || transaction[name].trim() === '')
+  return { transaction, missing }
+}
+
+/**
+ * Which status field each gateway reference equals. Logged, never enforced: the
+ * PDF does not say that gatewayReferenceId is the rrn.
+ */
+const matchReferences = (pairs, data) =>
+  Object.fromEntries(
+    ['gatewayReferenceId', 'gatewayTransactionId'].map((key) => {
+      const [value] = stated(pairs, key)
+      if (value === undefined) return [key, 'absent']
+      return [key, ['rrn', 'npciTxnId', 'yppReferenceNumber'].find((name) => data[name] === value) ?? 'none']
+    }),
+  )
+
+/**
+ * Why the notification disagrees with the status reply, or null. Names are the
+ * PDF's (p.13-15, p.21) and the camelCase ones Indiplex was observed to send.
+ */
+function disagreement(pairs, ref, data, missing) {
   if (data.status !== 'SUCCESS' || data.responseCode !== '00') return 'status_unavailable'
   if (data.txnStatus !== 'SUCCESS') return 'not_success'
-  const amount = toPaise(data.amount)
-  if (amount === null || typeof data.sellerIdentifier !== 'string' || data.sellerIdentifier === '') return 'status_incomplete'
+  if (missing.length > 0) return 'status_incomplete'
   if (data.orderId !== ref) return 'order_mismatch'
   const claims = [
-    ['order_mismatch', data.orderId, 'orderId', 'merchant_request_id'],
+    ['order_mismatch', data.orderId, ...ORDER_KEYS],
     ['seller_mismatch', data.sellerIdentifier, 'sellerIdentifier'],
-    ['status_mismatch', 'SUCCESS', 'txnStatus', 'gateway_response_status'],
+    ['status_mismatch', 'SUCCESS', 'txnStatus', 'gatewayResponseStatus', 'gateway_response_status'],
+    ['status_mismatch', '00', 'gatewayResponseCode', 'gateway_response_code'],
     ['bank_reference_mismatch', data.npciTxnId, 'npciTxnId'],
     ['bank_reference_mismatch', data.rrn, 'rrn'],
+    ['bank_reference_mismatch', data.yppReferenceNumber, 'yppReferenceNumber', 'ypp_reference_number'],
   ]
   for (const [reason, actual, ...keys] of claims) {
-    if (!stated(pairs, ...keys).every((value) => value === String(actual))) return reason
+    if (!stated(pairs, ...keys).every((value) => value === actual)) return reason
   }
   const amounts = stated(pairs, 'amount')
   if (amounts.length === 0) return 'amount_missing'
-  return amounts.every((value) => toPaise(value) === amount) ? null : 'amount_mismatch'
+  return amounts.every((value) => toPaise(value) === toPaise(data.amount)) ? null : 'amount_mismatch'
 }
 
 /** Concurrent duplicates share one run. null = over the limit, nothing was asked. */
@@ -194,6 +227,28 @@ function forwardBlocker(raw, body, payload, source, inspected, secrets) {
   return sensitive || secrets.some((secret) => decoded.includes(secret)) ? 'sensitive' : null
 }
 
+const MASKS = [
+  new RegExp(`("[^"]*(?:${SENSITIVE_KEY_RE.source}|payer|mobile|phone)[^"]*"\\s*:\\s*)("[^"]*"|[^,}\\s]+)`, 'gi'),
+  /()[^\s"'<>:,=]+@[\w.-]+/g,
+  /()(?<!\d)(?:\+?91[- ]?)?[6-9]\d{9}(?!\d)/g,
+  /()[A-Za-z0-9_.+/=-]{40,}/g,
+]
+
+/** The start of KKChat's answer, masked. Never rejects: the HTTP status already decided the outcome. */
+async function readReply(response) {
+  let text = ''
+  try {
+    const decoder = new TextDecoder()
+    for await (const chunk of response.body ?? []) {
+      text += decoder.decode(chunk, { stream: true })
+      if (text.length >= MAX_REPLY_READ) break
+    }
+  } catch {
+    // Keep what arrived.
+  }
+  return MASKS.reduce((masked, re) => masked.replace(re, '$1<masked>'), text.slice(0, MAX_REPLY_READ)).slice(0, MAX_REPLY_LOGGED)
+}
+
 async function readBody(req) {
   const chunks = []
   let size = 0
@@ -219,8 +274,10 @@ export function createCallbackServer({
 
   // shortcut: one attempt, no queue; a notification KKChat misses is gone. Add a
   // durable outbox if KKChat cannot recover by querying the status itself.
-  /** Never rejects. Logs the outcome only: no body, no response. */
-  async function forward(body, key, trace) {
+  /** Never rejects. The transaction holds no payer data, so it is logged as sent. */
+  async function forward(transaction, trace) {
+    const key = transaction.orderId
+    const headers = { 'Content-Type': 'application/json' }
     const skip = sent.has(key) ? 'duplicate' : forwarding >= MAX_FORWARDS_IN_FLIGHT ? 'dropped' : null
     if (skip) return log('indiplex.forward', { ...trace, outcome: skip })
     sent.add(key)
@@ -230,18 +287,28 @@ export function createCallbackServer({
     const done = (outcome, meta) => {
       // Not delivered: a redelivery may try again.
       if (outcome !== 'sent') sent.delete(key)
-      log('indiplex.forward', { ...trace, outcome, ...meta, ms: Date.now() - started })
+      log('indiplex.forward', {
+        ...trace,
+        outcome,
+        url: FORWARD_URL,
+        contentType: headers['Content-Type'],
+        fields: Object.keys(transaction).join(','),
+        transaction,
+        ms: Date.now() - started,
+        ...meta,
+      })
     }
     try {
       const response = await fetchImpl(FORWARD_URL, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body,
+        headers,
+        body: JSON.stringify(transaction),
         redirect: 'error',
         signal: AbortSignal.timeout(forwardTimeoutMs),
       })
-      await response.body?.cancel()
-      done(response.ok ? 'sent' : 'rejected', { status: response.status })
+      const ms = Date.now() - started
+      // 'sent' means HTTP accepted. Whether KKChat processed it is only in `response`.
+      done(response.ok ? 'sent' : 'rejected', { status: response.status, ms, response: await readReply(response) })
     } catch (error) {
       done('failed', { reason: error?.name === 'TimeoutError' ? 'timeout' : 'network' })
     } finally {
@@ -285,15 +352,26 @@ export function createCallbackServer({
   // Its own budget: status queries for forwarding never use up settlement checks.
   const statusOnce = limited(queryStatus)
 
-  /** 'verified', or why this unsigned notification is not forwarded. */
+  /** `result` is 'verified', or why this notification is not forwarded. */
   async function verifyNotification(pairs, refs) {
-    if (!relayToken) return 'not_configured'
-    if (refs.length > 1) return 'ambiguous_reference'
-    if (refs.length === 0 || !ID_RE.test(refs[0])) return 'no_order_reference'
-    if (sent.has(`${refs[0]}:SUCCESS`)) return 'duplicate'
+    if (!relayToken) return { result: 'not_configured' }
+    if (refs.length > 1) return { result: 'ambiguous_reference' }
+    if (refs.length === 0 || !ID_RE.test(refs[0])) return { result: 'no_order_reference' }
+    if (sent.has(refs[0])) return { result: 'duplicate' }
     const data = await statusOnce(refs[0])
-    if (data === null) return 'rate_limited'
-    return disagreement(pairs, refs[0], data) ?? 'verified'
+    if (data === null) return { result: 'rate_limited' }
+    const { transaction, missing } = toTransaction(data)
+    const result = disagreement(pairs, refs[0], data, missing) ?? 'verified'
+    return {
+      result,
+      transaction,
+      evidence: {
+        amount: transaction.amount,
+        utr: data.rrn,
+        missing: result === 'status_incomplete' ? missing : undefined,
+        references: result === 'status_unavailable' ? undefined : matchReferences(pairs, data),
+      },
+    }
   }
 
   /** `seen` collects what the one summary line per request reports. Nothing reads it back. */
@@ -334,15 +412,13 @@ export function createCallbackServer({
 
     seen.format = payload !== null ? 'jwt' : body !== null ? 'json' : 'other'
     const refs = [...new Set(searched.match(REF_RE))].slice(0, MAX_REFS)
-    // What KKChat would receive.
-    const outgoing = claims ?? raw
-    const inspected = body === null ? { pairs: [], duplicated: false } : inspect(outgoing)
-    const named = stated(inspected.pairs, 'orderId', 'merchant_request_id')
+    const inspected = body === null ? { pairs: [], duplicated: false } : inspect(claims ?? raw)
+    const named = stated(inspected.pairs, ...ORDER_KEYS)
     // Another client's order has its own reference format; ours is the fallback.
     const candidates = named.length > 0 ? named : refs
     const blocker = forwardBlocker(raw, body, payload, req.headers['x-forwarded-for'], inspected, [accessToken, cronSecret, relayToken].filter(Boolean))
     seen.orderRefs = [...new Set([...refs, ...candidates.filter((ref) => ID_RE.test(ref))])].slice(0, MAX_REFS)
-    seen.forward = blocker ?? (!forwardEnabled ? 'disabled' : payload !== null ? 'attempted' : 'verifying')
+    seen.forward = blocker ?? (forwardEnabled ? 'verifying' : 'disabled')
     log('indiplex.callback.notification', {
       id: seen.id,
       requestId: seen.requestId,
@@ -359,20 +435,13 @@ export function createCallbackServer({
     const trace = { id: seen.id, requestId: seen.requestId, orderRefs: seen.orderRefs }
     // Never awaited: KKChat never delays or changes the answer to Indiplex.
     let verification = null
-    if (seen.forward === 'attempted') {
-      const status = stated(inspected.pairs, 'txnStatus', 'gateway_response_status').join()
-      const key =
-        candidates.length === 1 && status !== ''
-          ? `${candidates[0]}:${status}`
-          : createHash('sha256').update(JSON.stringify({ ...payload, iat: undefined, exp: undefined })).digest('hex')
-      void forward(outgoing, key, trace)
-    } else if (seen.forward === 'verifying') {
+    if (seen.forward === 'verifying') {
       const started = Date.now()
-      verification = verifyNotification(inspected.pairs, candidates).then((result) => {
-        log('indiplex.forward.verify', { ...trace, result, ms: Date.now() - started })
+      verification = verifyNotification(inspected.pairs, candidates).then(({ result, transaction, evidence }) => {
+        log('indiplex.forward.verify', { ...trace, result, ...evidence, ms: Date.now() - started })
         if (result === 'verified') {
           seen.forward = 'attempted'
-          void forward(outgoing, `${candidates[0]}:SUCCESS`, trace)
+          void forward(transaction, trace)
         } else {
           seen.forward = result === 'duplicate' ? 'duplicate' : 'rejected'
           seen.reason = result
@@ -416,7 +485,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(1)
   }
   // Not fatal: settlement checks must keep running.
-  if (forwardEnabled && !INDIPLEX_RELAY_TOKEN) console.error('INDIPLEX_RELAY_TOKEN is missing: unsigned notifications will not be forwarded')
+  if (forwardEnabled && !INDIPLEX_RELAY_TOKEN) console.error('INDIPLEX_RELAY_TOKEN is missing: nothing will be forwarded')
   createCallbackServer({
     accessToken: INDIPLEX_ACCESS_TOKEN,
     cronSecret: INDIPLEX_CRON_SECRET,
